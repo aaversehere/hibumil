@@ -1,10 +1,70 @@
 /* ==========================================================================
    HiBumil — Dashboard Perkembangan Kehamilan
-   • Panel Suami: Hanya melihat perkembangan kehamilan istri (terhubung via Kode Koneksi)
-   • Panel Perawat: Hanya memonitoring seluruh ibu hamil + Convert Data Pasien ke Excel
+   • Panel Suami: Melihat perkembangan kehamilan istri (via Kode Koneksi) + Video Edukasi
+   • Panel Perawat: Memonitoring seluruh ibu hamil + Convert Data Pasien ke Excel
    ========================================================================== */
 (function (global) {
   var nurseSearchQuery = '';
+
+  function renderHusbandVideosCard(bumilId) {
+    var store = global.HiBumilStore;
+    var esc = store.esc;
+    var videos = global.HiBumilSeed.VIDEOS || [];
+    if (!videos.length) return '';
+
+    var cardsHtml = videos
+      .map(function (v) {
+        var doneByWife = bumilId ? store.isEducationItemCompleted(bumilId, 'video', v.id) : false;
+        return (
+          '<div class="card-cream" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px;">' +
+          '  <div>' +
+          '    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
+          '      <span class="badge badge-pink">' + esc(v.category) + '</span>' +
+          '      <span style="font-size:11.5px;font-weight:700;color:var(--text-muted);">▶ ' + esc(v.duration) + '</span>' +
+          '    </div>' +
+          '    <div class="video-player-wrap" style="margin-bottom:8px;">' +
+          '      <video class="edu-video-element" controls playsinline preload="metadata">' +
+          '        <source src="' + esc(v.videoSrc) + '" type="video/mp4" />' +
+          '      </video>' +
+          '    </div>' +
+          '    <div style="font-weight:800;font-size:14.5px;margin-bottom:4px;">' + esc(v.title) + '</div>' +
+          '    <p style="margin:0;font-size:13px;color:var(--text-secondary);">' + esc(v.description) + '</p>' +
+          '  </div>' +
+          (bumilId
+            ? '  <div style="margin-top:4px;"><span class="badge ' + (doneByWife ? 'badge-sage' : 'badge-white') + '">' +
+              (doneByWife ? '✓ Sudah Ditonton Istri' : 'Belum Ditonton Istri') +
+              '</span></div>'
+            : '') +
+          '</div>'
+        );
+      })
+      .join('');
+
+    return (
+      '<div class="card">' +
+      '  <div class="card-header">' +
+      '    <div>' +
+      '      <h3 class="card-title">Video Edukasi Kehamilan &amp; Persiapan Laktasi</h3>' +
+      '      <p class="card-subtitle">Tonton panduan edukasi resmi HiBumil bersama pasangan untuk mendampingi masa kehamilan dan menyusui.</p>' +
+      '    </div>' +
+      '    <button type="button" class="btn btn-soft btn-sm" data-goto-route="education">Buka Ruang Edukasi</button>' +
+      '  </div>' +
+      '  <div class="grid-2">' + cardsHtml + '</div>' +
+      '</div>'
+    );
+  }
+
+  function bindExclusiveVideoPlay(container) {
+    container.querySelectorAll('video.edu-video-element').forEach(function (vidEl) {
+      vidEl.addEventListener('play', function () {
+        document.querySelectorAll('video.edu-video-element').forEach(function (other) {
+          if (other !== vidEl && !other.paused) {
+            other.pause();
+          }
+        });
+      });
+    });
+  }
 
   function render(container) {
     var store = global.HiBumilStore;
@@ -34,6 +94,7 @@
         '      <button type="submit" class="btn btn-primary">Hubungkan &amp; Lihat Perkembangan Istri</button>' +
         '    </form>' +
         '  </div>' +
+        renderHusbandVideosCard(null) +
         '</div>';
 
       var linkForm = document.getElementById('form-link-wife');
@@ -53,6 +114,13 @@
           }
         });
       }
+
+      bindExclusiveVideoPlay(container);
+      container.querySelectorAll('[data-goto-route]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          global.HiBumilApp.navigate(btn.getAttribute('data-goto-route'));
+        });
+      });
       return;
     }
 
@@ -198,6 +266,8 @@
         '</div>'
       : '';
 
+    var husbandVideoSectionHtml = user.role === 'suami' ? renderHusbandVideosCard(bumilId) : '';
+
     var ancLabels = ancCompleted.map(function (a) { return a.visitCode + ' (' + a.scheduledWeek + 'm)'; });
     var weightChart = ui.renderLineChart({
       labels: ancLabels,
@@ -282,10 +352,9 @@
       '    <div class="kpi-card"><span class="kpi-label">Kondisi Psikologis</span><span class="kpi-value">' + (latestP ? esc(latestP.mood) : 'Belum Diisi') + '</span><span class="kpi-note">' +
       (latestP ? 'Stres: ' + latestP.stressLevel + '/5 &bull; Tidur: ' + latestP.sleepQuality + '/5' : 'Menunggu isian ibu') +
       '</span></div>' +
-      '    <div class="kpi-card"><span class="kpi-label">Progres Edukasi</span><span class="kpi-value">' + eduStats.pct + '%</span><span class="kpi-note">' + eduStats.doneTotal + '/' + eduStats.totalItems + ' materi &bull; ' +
-      (eduStats.latestQuiz ? 'Kuis: ' + eduStats.latestQuiz.score + '/' + eduStats.latestQuiz.total : 'Belum kuis') +
-      '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Progres Edukasi</span><span class="kpi-value">' + eduStats.pct + '%</span><span class="kpi-note">' + eduStats.doneVideos + '/' + eduStats.totalVideos + ' video &bull; ' + eduStats.doneArticles + '/' + eduStats.totalArticles + ' artikel</span></div>' +
       '  </div>' +
+      husbandVideoSectionHtml +
       '  <div class="grid-2">' +
       '    <div class="card"><div class="card-header"><h3 class="card-title">Tren Berat Badan Kehamilan (ANC)</h3></div>' + weightChart + '</div>' +
       '    <div class="card"><div class="card-header"><h3 class="card-title">Tren Tekanan Darah (ANC)</h3></div>' + bpChart + '</div>' +
@@ -317,6 +386,7 @@
       '</div>';
 
     ui.bindPatientSelectorStrip(container);
+    bindExclusiveVideoPlay(container);
 
     var searchInput = document.getElementById('nurse-patient-search');
     if (searchInput) {

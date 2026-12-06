@@ -3,11 +3,11 @@
    Roles: 'bumil' (Pasien), 'suami' (Suami), 'perawat' (Perawat)
    ========================================================================== */
 (function (global) {
-  var DB_KEY = 'hibumil_db_v2';
-  var SESSION_KEY = 'hibumil_session_v2';
+  var DB_KEY = 'hibumil_db_v3';
+  var SESSION_KEY = 'hibumil_session_v3';
 
   // Legacy keys to purge automatically for a 100% clean slate
-  var LEGACY_KEYS = ['bumiluv_db_v1', 'bumiluv_session_v1', 'hibumil_db_v1', 'hibumil_session_v1'];
+  var LEGACY_KEYS = ['bumiluv_db_v1', 'bumiluv_session_v1', 'hibumil_db_v1', 'hibumil_session_v1', 'hibumil_db_v2', 'hibumil_session_v2'];
 
   var listeners = [];
   var db = null;

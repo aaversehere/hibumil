@@ -1148,6 +1148,25 @@ textarea.form-control {
   background: #2C1E21;
 }
 
+.video-player-wrap {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #2C1E21;
+  border: 1px solid var(--cream-border);
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.edu-video-element {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #1E1416;
+  object-fit: contain;
+}
+
 /* Quiz Options */
 .quiz-opt {
   width: 100%;

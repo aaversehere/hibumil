@@ -108,31 +108,64 @@
 
   var VIDEOS = [
     {
-      id: 'vid-1',
-      title: 'Senam Ibu Hamil Ringan & Pernapasan Relaksasi',
-      category: 'Trimester 2 & 3',
-      duration: '08:20',
-      description: 'Panduan peregangan lembut dan teknik pernapasan untuk meredakan pegal punggung serta membantu relaksasi emosi.',
-      url: 'https://www.youtube.com/watch?v=B_1nD8X9xY0',
-      sourceLabel: 'Tim Edukasi HiBumil'
+      id: 'vid-senam',
+      title: 'Video 1 • Senam Ibu Hamil: Gerakan Ringan yang Nyaman untuk Bumil',
+      category: 'Aktivitas Fisik & Kebugaran',
+      duration: '01:05',
+      description: 'Panduan gerakan ringan selama kehamilan meliputi persiapan tempat aman, pemanasan bahu & napas perlahan, langkah ringan di tempat, peregangan lembut tanpa memantul, hingga pendinginan.',
+      videoSrc: 'assets/videos/Video1_Senam_Ibu_Hamil_HiBumil.mp4',
+      points: [
+        'Pastikan kondisi tubuh nyaman, pakaian tidak membatasi gerak, serta tempat aman dan lapang sebelum memulai.',
+        'Mulai dengan pemanasan memutar bahu perlahan dan tarik-keluarkan napas tanpa ditahan.',
+        'Lakukan langkah ringan di tempat dan peregangan tangan/tubuh secara perlahan tanpa memantul dan tanpa memaksakan gerakan.',
+        'Akhiri dengan pendinginan & cukup minum air; segera hentikan latihan dan hubungi nakes bila muncul perdarahan, nyeri hebat, pusing berat, atau sesak.'
+      ],
+      sourceLabel: 'Video Resmi HiBumil'
     },
     {
-      id: 'vid-2',
-      title: 'Mengenal Standar 10T dalam Pemeriksaan ANC Terpadu',
-      category: 'Pemeriksaan ANC',
-      duration: '05:45',
-      description: 'Penjelasan ringkas mengenai 10 komponen pemeriksaan kehamilan terpadu (K1–K6) yang penting dilengkapi ibu hamil.',
-      url: 'https://www.youtube.com/watch?v=2g811Eo7K8U',
-      sourceLabel: 'Tim Edukasi HiBumil'
+      id: 'vid-oksitosin',
+      title: 'Video 2 • Pijat Oksitosin: Dukungan Pasangan untuk Kenyamanan & Menyusui',
+      category: 'Dukungan Suami & Laktasi',
+      duration: '01:10',
+      description: 'Panduan pijat lembut dan terarah pada area punggung oleh suami/pendamping untuk membantu ibu merasa rileks, nyaman, serta mendukung kelancaran proses menyusui.',
+      videoSrc: 'assets/videos/Video2_Pijat_Oksitosin_HiBumil.mp4',
+      points: [
+        'Sebelum memulai: cuci tangan bersih, pastikan ibu duduk rileks, dan komunikasikan setiap langkah dengan lembut.',
+        'Lakukan pijatan lembut dan terarah pada area punggung dengan tekanan yang pas (ibu dapat memberi tahu jika terlalu kuat).',
+        'Bertujuan membantu ibu merasa nyaman, rileks, dan mendukung proses menyusui sesuai kondisi.',
+        'Hentikan pijatan dan konsultasikan ke tenaga kesehatan bila muncul nyeri, pusing, sesak, atau keluhan lain.'
+      ],
+      sourceLabel: 'Video Resmi HiBumil'
     },
     {
-      id: 'vid-3',
-      title: 'Menjaga Kesehatan Mental Ibu Hamil & Dukungan Pasangan',
-      category: 'Kesehatan Psikologis',
-      duration: '06:15',
-      description: 'Tips menjaga suasana hati tetap tenang, mengenali pemicu stres kehamilan, serta komunikasi positif bersama pasangan.',
-      url: 'https://www.youtube.com/watch?v=inpok4MKVLM',
-      sourceLabel: 'Tim Edukasi HiBumil'
+      id: 'vid-marmet',
+      title: 'Video 3 • Teknik Pijat & Perah Marmet: Cara Memerah ASI dengan Tangan',
+      category: 'Persiapan Laktasi & Menyusui',
+      duration: '01:15',
+      description: 'Panduan praktis memerah ASI menggunakan tangan secara aman dan nyaman mulai dari kebersihan tangan & wadah, posisi jari di sekitar areola, gerakan ritmis tanpa nyeri, hingga penyimpanan ASI.',
+      videoSrc: 'assets/videos/HiBumil_Marmet.mp4',
+      points: [
+        'Cuci tangan dengan sabun, siapkan wadah ASI bersih, dan duduk dalam posisi rileks.',
+        'Letakkan ibu jari dan jari lainnya membentuk huruf C di sekitar areola (hindari menarik atau mencubit puting).',
+        'Gerakkan jari dengan pola ritmis: tekan ke arah dalam dada, tekan lembut, lalu lepaskan tanpa rasa sakit.',
+        'Pindahkan posisi jari secara bertahap, simpan ASI di wadah tertutup berlabel tanggal & jam, dan konsultasikan ke nakes bila ada nyeri/kemerahan.'
+      ],
+      sourceLabel: 'Video Resmi HiBumil'
+    },
+    {
+      id: 'vid-ttd',
+      title: 'Video 4 • Cegah Anemia Kehamilan: Pentingnya 90 Tablet Tambah Darah (TTD)',
+      category: 'Nutrisi & Pencegahan Anemia',
+      duration: '01:55',
+      description: 'Edukasi gejala risiko anemia selama kehamilan (cepat lelah, pusing, lemas), manfaat zat besi & asam folat untuk ibu dan sistem saraf janin, serta panduan konsumsi minimal 90 tablet TTD.',
+      videoSrc: 'assets/videos/HiBumil_Video.mp4',
+      points: [
+        'Konsumsi minimal 90 Tablet Tambah Darah (1 tablet setiap hari) selama kehamilan sesuai anjuran tenaga kesehatan.',
+        'Minum bersama air putih atau sumber Vitamin C seperti buah jeruk agar penyerapan zat besi lebih optimal.',
+        'Hindari minum TTD bersamaan dengan teh, kopi, atau susu karena dapat menghambat penyerapan zat besi.',
+        'Jika merasa mual, TTD dapat diminum setelah makan atau malam hari sebelum tidur.'
+      ],
+      sourceLabel: 'Video Resmi HiBumil'
     }
   ];
 
