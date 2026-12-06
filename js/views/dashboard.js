@@ -1,343 +1,344 @@
 /* ==========================================================================
-   BUMILUV — Dashboard Pencatatan Kesehatan (Objektif & Subjektif) & Nakes Terpadu
+   HiBumil — Dashboard Perkembangan Kehamilan
+   • Panel Suami: Hanya melihat perkembangan kehamilan istri (terhubung via Kode Koneksi)
+   • Panel Perawat: Hanya memonitoring seluruh ibu hamil + Convert Data Pasien ke Excel
    ========================================================================== */
 (function (global) {
-  var COMPLAINT_OPTIONS = [
-    'Mual / Muntah',
-    'Pusing / Kunang-kunang',
-    'Kaki Bengkak',
-    'Nyeri Punggung',
-    'Cepat Lelah',
-    'Sulit Tidur',
-    'Kontraksi Ringan',
-    'Nyeri Ulu Hati'
-  ];
+  var nurseSearchQuery = '';
 
   function render(container) {
-    var store = global.BumiluvStore;
-    var ui = global.BumiluvUI;
+    var store = global.HiBumilStore;
+    var ui = global.HiBumilUI;
     var esc = store.esc;
     var user = store.getCurrentUser();
     if (!user) return;
 
-    var bumilId = store.getEffectiveBumilId();
-    var bumil = bumilId ? store.getUserById(bumilId) : null;
+    // 1. Handling Panel Suami when not yet linked to a wife's pairing code
+    if (user.role === 'suami' && !user.linkedBumilId) {
+      container.innerHTML =
+        '<div class="stack-md">' +
+        '  <div class="card-pink">' +
+        '    <div class="card-header">' +
+        '      <div>' +
+        '        <h2 class="card-title">Hubungkan dengan Akun Istri</h2>' +
+        '        <p class="card-subtitle">Masukkan <strong>Kode Koneksi</strong> yang terdapat pada Panel Pasien milik istri Anda untuk mulai melihat perkembangan kehamilannya.</p>' +
+        '      </div>' +
+        '      <span class="badge badge-amber">Belum Terhubung</span>' +
+        '    </div>' +
+        '    <form id="form-link-wife" style="max-width:460px;">' +
+        '      <div class="form-group">' +
+        '        <label class="form-label" for="link-wife-code">Kode Koneksi dari Istri</label>' +
+        '        <input class="form-control" id="link-wife-code" type="text" placeholder="Contoh: HB-YU4829" required />' +
+        '      </div>' +
+        '      <div id="link-wife-err" class="alert alert-danger hidden" style="margin-bottom:12px;"></div>' +
+        '      <button type="submit" class="btn btn-primary">Hubungkan &amp; Lihat Perkembangan Istri</button>' +
+        '    </form>' +
+        '  </div>' +
+        '</div>';
 
-    if (!bumil) {
-      container.innerHTML = '<div class="alert alert-warn">Belum ada data Ibu Hamil terhubung.</div>';
+      var linkForm = document.getElementById('form-link-wife');
+      if (linkForm) {
+        linkForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var codeVal = document.getElementById('link-wife-code').value;
+          var res = store.linkSuamiToWife(codeVal);
+          if (!res.ok) {
+            var errEl = document.getElementById('link-wife-err');
+            if (errEl) {
+              errEl.textContent = res.message;
+              errEl.classList.remove('hidden');
+            }
+          } else {
+            ui.showToast('Berhasil terhubung dengan ' + res.wife.name + '!');
+          }
+        });
+      }
       return;
     }
 
-    var weeks = store.calculateGestationalWeeks(bumil.hpht, bumil.gestationalWeeksOverride);
-    var hpl = store.calculateHpl(bumil.hpht);
-    var hLogs = store.getHealthLogs(bumilId);
-    var pLogs = store.getPsychLogs(bumilId);
-    var hNotes = store.getHusbandNotes(bumilId);
-    var nFeedback = store.getNakesFeedback(bumilId);
-    var adherence = store.getAdherenceStats(bumilId);
-    var priority = store.getPatientPriority(bumilId);
-    var ancList = store.getAncVisits(bumilId);
-
-    var latestH = hLogs.length ? hLogs[hLogs.length - 1] : null;
-    var latestP = pLogs.length ? pLogs[pLogs.length - 1] : null;
-    var nextAnc = ancList.find(function (a) { return a.status !== 'Selesai'; }) || ancList[ancList.length - 1];
-
-    // Nakes Integrated Triage Table
-    var nakesTriageHtml = '';
-    if (user.role === 'nakes') {
+    // 2. Handling Panel Perawat when zero patients have signed up yet
+    if (user.role === 'perawat') {
       var allBumils = store.getUsersByRole('bumil');
-      var triageRows = allBumils
+      if (!allBumils.length) {
+        container.innerHTML =
+          '<div class="stack-md">' +
+          '  <div class="card">' +
+          '    <div class="card-header">' +
+          '      <div>' +
+          '        <h2 class="card-title">Monitoring Perkembangan Ibu Hamil</h2>' +
+          '        <p class="card-subtitle">Panel Perawat siap memonitoring data Psikologis, ANC, dan Edukasi pasien secara real-time.</p>' +
+          '      </div>' +
+          '      <span class="badge badge-sage">0 Pasien Terdaftar</span>' +
+          '    </div>' +
+          '    <div class="card-cream" style="text-align:center;padding:28px 18px;">' +
+          '      <div style="font-weight:800;font-size:16px;margin-bottom:6px;">Belum Ada Pasien Ibu Hamil Terdaftar</div>' +
+          '      <p style="margin:0;color:var(--text-secondary);font-size:13.5px;">Data pasien akan otomatis muncul di tabel monitoring dan dapat diconvert ke Excel segera setelah pasien melakukan Sign Up dan mengisi perkembangannya.</p>' +
+          '    </div>' +
+          '  </div>' +
+          '</div>';
+        return;
+      }
+    }
+
+    var bumilId = store.getEffectiveBumilId();
+    var bumil = bumilId ? store.getUserById(bumilId) : null;
+    if (!bumil) {
+      container.innerHTML = '<div class="alert alert-warn">Data pasien Ibu Hamil tidak ditemukan.</div>';
+      return;
+    }
+
+    // Build Nurse Overview Table + Excel Export Header (Strictly ONLY for 'perawat')
+    var nurseOverviewHtml = '';
+    if (user.role === 'perawat') {
+      var allPatients = store.getUsersByRole('bumil');
+      var attentionCount = allPatients.filter(function (b) {
+        var lv = store.getPatientPriority(b.id).level;
+        return lv === 'high' || lv === 'medium';
+      }).length;
+      var totalAncDoneAll = 0;
+      var sumEduPct = 0;
+      allPatients.forEach(function (b) {
+        totalAncDoneAll += store.getAncVisits(b.id).filter(function (a) { return a.status === 'Selesai'; }).length;
+        sumEduPct += store.getEducationStats(b.id).pct;
+      });
+      var avgEduPct = allPatients.length ? Math.round(sumEduPct / allPatients.length) : 0;
+
+      var qLower = (nurseSearchQuery || '').trim().toLowerCase();
+      var filteredPatients = qLower
+        ? allPatients.filter(function (b) {
+            return (
+              b.name.toLowerCase().indexOf(qLower) >= 0 ||
+              b.id.toLowerCase().indexOf(qLower) >= 0 ||
+              (b.username || '').toLowerCase().indexOf(qLower) >= 0
+            );
+          })
+        : allPatients;
+
+      var tableRows = filteredPatients
         .map(function (b) {
-          var bWeeks = store.calculateGestationalWeeks(b.hpht, b.gestationalWeeksOverride);
-          var bH = store.getHealthLogs(b.id);
-          var bP = store.getPsychLogs(b.id);
-          var bAdh = store.getAdherenceStats(b.id);
+          var bWeeks = store.calculateGestationalWeeks(b.hpht);
+          var bHpl = store.calculateHpl(b.hpht);
+          var bAncAll = store.getAncVisits(b.id);
+          var bAncDone = bAncAll.filter(function (a) { return a.status === 'Selesai'; }).length;
+          var bAncVitals = store.getCompletedAncVisits(b.id);
+          var lastV = bAncVitals.length ? bAncVitals[bAncVitals.length - 1].vitals : null;
+          var bPsych = store.getPsychLogs(b.id);
+          var lastP = bPsych.length ? bPsych[bPsych.length - 1] : null;
+          var bEdu = store.getEducationStats(b.id);
           var bPrio = store.getPatientPriority(b.id);
-          var lH = bH.length ? bH[bH.length - 1] : null;
-          var lP = bP.length ? bP[bP.length - 1] : null;
-          var isSel = b.id === bumilId;
+          var isSelected = b.id === bumilId;
 
           return (
-            '<tr style="' + (isSel ? 'background:var(--pink-mist);' : '') + '">' +
-            '  <td><strong>' + esc(b.initial) + '</strong><br><span class="user-id">' + esc(b.id) + '</span></td>' +
-            '  <td>' + bWeeks + ' mgg<br><span style="font-size:12px;color:var(--text-muted);">' + esc(store.getTrimester(bWeeks)) + '</span></td>' +
-            '  <td>' + (lH ? lH.weightKg + ' kg &bull; ' + lH.bpSys + '/' + lH.bpDia + ' mmHg' : '-') + '</td>' +
-            '  <td>' + (lP ? esc(lP.mood) + ' (Stres ' + lP.stressLevel + '/5)' : '-') + '</td>' +
-            '  <td>' + bAdh.todayPct + '% hari ini</td>' +
+            '<tr style="' + (isSelected ? 'background:var(--pink-mist);' : '') + '">' +
+            '  <td><strong>' + esc(b.name) + '</strong><br><span class="user-id">' + esc(b.id) + '</span></td>' +
+            '  <td><strong>' + bWeeks + ' mgg</strong> (' + esc(store.getTrimester(bWeeks)) + ')<br><span style="font-size:12px;color:var(--text-muted);">HPL: ' + esc(bHpl) + '</span></td>' +
+            '  <td><strong>' + bAncDone + '/6 Kunjungan</strong><br><span style="font-size:12px;color:var(--text-secondary);">' +
+            (lastV && (lastV.weightKg || lastV.bpSys)
+              ? 'BB: ' + (lastV.weightKg || '-') + ' kg &bull; TD: ' + (lastV.bpSys || '-') + '/' + (lastV.bpDia || '-')
+              : 'Belum ada vital ANC') +
+            '</span></td>' +
+            '  <td>' + (lastP ? '<strong>' + esc(lastP.mood) + '</strong><br><span style="font-size:12px;color:var(--text-secondary);">Stres ' + lastP.stressLevel + '/5</span>' : '<span style="color:var(--text-muted);">Belum diisi</span>') + '</td>' +
+            '  <td><strong>' + bEdu.pct + '% Materi</strong><br><span style="font-size:12px;color:var(--text-secondary);">' +
+            (bEdu.latestQuiz ? 'Kuis: ' + bEdu.latestQuiz.score + '/' + bEdu.latestQuiz.total : 'Belum kuis') +
+            '</span></td>' +
             '  <td><span class="badge badge-' + bPrio.badge + '">' + esc(bPrio.label) + '</span></td>' +
-            '  <td><button type="button" class="btn ' + (isSel ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-select-patient="' + esc(b.id) + '">' + (isSel ? 'Sedang Dibuka' : 'Buka Rekam') + '</button></td>' +
+            '  <td>' +
+            '    <div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '      <button type="button" class="btn ' + (isSelected ? 'btn-primary' : 'btn-outline') + ' btn-sm" data-select-patient="' + esc(b.id) + '">' + (isSelected ? 'Sedang Dipantau' : 'Pantau Ibu') + '</button>' +
+            '      <button type="button" class="btn btn-excel btn-sm" data-export-excel-single="' + esc(b.id) + '" title="Convert data ' + esc(b.name) + ' ke Excel">Excel</button>' +
+            '    </div>' +
+            '  </td>' +
             '</tr>'
           );
         })
         .join('');
 
-      nakesTriageHtml =
-        ui.renderPatientSelectorStrip() +
+      nurseOverviewHtml =
+        '<div class="grid-4">' +
+        '  <div class="kpi-card"><span class="kpi-label">Total Ibu Hamil</span><span class="kpi-value">' + allPatients.length + ' Pasien</span><span class="kpi-note">Terdaftar di HiBumil</span></div>' +
+        '  <div class="kpi-card"><span class="kpi-label">Perlu Pemantauan</span><span class="kpi-value">' + attentionCount + ' Ibu</span><span class="kpi-note">Indikator ANC / Psikologis</span></div>' +
+        '  <div class="kpi-card"><span class="kpi-label">Total ANC Tercatat</span><span class="kpi-value">' + totalAncDoneAll + ' Kunjungan</span><span class="kpi-note">Akumulasi seluruh pasien</span></div>' +
+        '  <div class="kpi-card"><span class="kpi-label">Rata-Rata Edukasi</span><span class="kpi-value">' + avgEduPct + '%</span><span class="kpi-note">Penyelesaian materi ibu</span></div>' +
+        '</div>' +
         '<div class="card">' +
         '  <div class="card-header">' +
         '    <div>' +
-        '      <h2 class="card-title">Ringkasan Semua Ibu Hamil Terhubung (Otomatis Real-Time)</h2>' +
-        '      <p class="card-subtitle">Data dari Bumil dan observasi Suami otomatis terakumulasi di portal Nakes.</p>' +
+        '      <h2 class="card-title">Daftar Monitoring Perkembangan Seluruh Ibu Hamil</h2>' +
+        '      <p class="card-subtitle">Panel Perawat bersifat Read-Only Monitoring &amp; mendukung konversi data pasien menjadi laporan Excel (<code>.xls</code>).</p>' +
+        '    </div>' +
+        '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+        '      <input type="search" id="nurse-patient-search" class="form-control" style="max-width:220px;padding:7px 12px;font-size:13px;" value="' + esc(nurseSearchQuery) + '" placeholder="Cari nama / ID pasien..." />' +
+        '      <button type="button" class="btn btn-excel btn-sm" data-export-excel-all="1">Convert Semua Pasien ke Excel (.xls)</button>' +
         '    </div>' +
         '  </div>' +
         '  <div class="table-wrap">' +
         '    <table class="data-table">' +
-        '      <thead><tr><th>Pasien</th><th>Usia Hamil</th><th>Objektif Terakhir</th><th>Psikologis</th><th>Kepatuhan TTD</th><th>Status Edukatif</th><th>Aksi</th></tr></thead>' +
-        '      <tbody>' + triageRows + '</tbody>' +
+        '      <thead><tr><th>Pasien</th><th>Usia Hamil &amp; HPL</th><th>Perkembangan ANC</th><th>Kondisi Psikologis</th><th>Progres Edukasi</th><th>Status Monitoring</th><th>Aksi Perawat</th></tr></thead>' +
+        '      <tbody>' + (tableRows || '<tr><td colspan="7" style="color:var(--text-muted);">Tidak ada pasien yang cocok dengan pencarian.</td></tr>') + '</tbody>' +
         '    </table>' +
         '  </div>' +
         '</div>';
     }
 
-    // Charts
-    var labels = hLogs.map(function (l) { return l.date.slice(5); });
+    // Selected Mother's Detailed Read-Only Summary (Shared structure for Husband & Nurse)
+    var weeks = store.calculateGestationalWeeks(bumil.hpht);
+    var hpl = store.calculateHpl(bumil.hpht);
+    var ancAll = store.getAncVisits(bumilId);
+    var ancDoneCount = ancAll.filter(function (a) { return a.status === 'Selesai'; }).length;
+    var ancCompleted = store.getCompletedAncVisits(bumilId);
+    var latestAnc = ancCompleted.length ? ancCompleted[ancCompleted.length - 1] : null;
+    var pLogs = store.getPsychLogs(bumilId);
+    var latestP = pLogs.length ? pLogs[pLogs.length - 1] : null;
+    var eduStats = store.getEducationStats(bumilId);
+    var priority = store.getPatientPriority(bumilId);
+
+    var roleContextBanner = user.role === 'suami'
+      ? '<div class="alert alert-info">' +
+        '  <div><strong>Mode Pantau Suami:</strong> Anda terhubung dengan istri Anda, <strong>' + esc(bumil.name) + '</strong> (Kode Koneksi: <code>' + esc(bumil.pairingCode) + '</code>). Halaman ini menampilkan seluruh perkembangan kehamilan yang diisi oleh istri Anda secara otomatis.</div>' +
+        '</div>'
+      : '';
+
+    var ancLabels = ancCompleted.map(function (a) { return a.visitCode + ' (' + a.scheduledWeek + 'm)'; });
     var weightChart = ui.renderLineChart({
-      labels: labels,
+      labels: ancLabels,
       unit: ' kg',
-      series: [{ name: 'Berat Badan (kg)', color: '#D96B8A', values: hLogs.map(function (l) { return l.weightKg; }) }]
+      series: [{ name: 'Berat Badan ANC (kg)', color: '#D96B8A', values: ancCompleted.map(function (a) { return a.vitals.weightKg; }) }]
     });
     var bpChart = ui.renderLineChart({
-      labels: labels,
-      unit: '',
+      labels: ancLabels,
       yMin: 55,
-      yMax: 155,
+      yMax: 160,
       series: [
-        { name: 'Sistolik (mmHg)', color: '#B84A6A', values: hLogs.map(function (l) { return l.bpSys; }) },
-        { name: 'Diastolik (mmHg)', color: '#6E9A84', values: hLogs.map(function (l) { return l.bpDia; }) }
+        { name: 'TD Sistolik (mmHg)', color: '#B84A6A', values: ancCompleted.map(function (a) { return a.vitals.bpSys; }) },
+        { name: 'TD Diastolik (mmHg)', color: '#6E9A84', values: ancCompleted.map(function (a) { return a.vitals.bpDia; }) }
+      ]
+    });
+    var psychChart = ui.renderLineChart({
+      labels: pLogs.map(function (p) { return p.date.slice(5); }),
+      yMin: 1,
+      yMax: 5,
+      series: [
+        { name: 'Skor Mood (1-5)', color: '#2D8A5B', values: pLogs.map(function (p) { return p.moodScore; }) },
+        { name: 'Tingkat Stres (1-5)', color: '#D96B8A', values: pLogs.map(function (p) { return p.stressLevel; }) }
       ]
     });
 
-    // Role-specific Action Panel (Bumil Input vs Suami Observation vs Nakes Feedback)
-    var actionPanelHtml = '';
-    if (user.role === 'bumil') {
-      var complaintChips = COMPLAINT_OPTIONS.map(function (c) {
-        return '<label class="chip-check"><input type="checkbox" name="complaint" value="' + esc(c) + '" /><span>' + esc(c) + '</span></label>';
-      }).join('');
-
-      actionPanelHtml =
-        '<div class="card">' +
-        '  <div class="card-header">' +
-        '    <div>' +
-        '      <h2 class="card-title">Catat Kesehatan Harian (Objektif &amp; Subjektif)</h2>' +
-        '      <p class="card-subtitle">Tersinkronisasi langsung ke akun Suami dan Rekam Medis Simulasi Nakes.</p>' +
-        '    </div>' +
-        '  </div>' +
-        '  <form id="form-health-log">' +
-        '    <div class="form-grid">' +
-        '      <div class="form-group"><label class="form-label" for="hl-weeks">Usia Kehamilan (minggu)</label><input class="form-control" id="hl-weeks" type="number" min="1" max="42" value="' + weeks + '" required /></div>' +
-        '      <div class="form-group"><label class="form-label" for="hl-weight">Berat Badan (kg)</label><input class="form-control" id="hl-weight" type="number" step="0.1" min="30" max="150" value="' + (latestH ? latestH.weightKg : 58) + '" required /></div>' +
-        '      <div class="form-group"><label class="form-label" for="hl-sys">Tekanan Darah Sistolik (mmHg)</label><input class="form-control" id="hl-sys" type="number" min="70" max="220" value="' + (latestH ? latestH.bpSys : 115) + '" required /></div>' +
-        '      <div class="form-group"><label class="form-label" for="hl-dia">Tekanan Darah Diastolik (mmHg)</label><input class="form-control" id="hl-dia" type="number" min="40" max="140" value="' + (latestH ? latestH.bpDia : 75) + '" required /></div>' +
-        '      <div class="form-group"><label class="form-label" for="hl-tfu">TFU (cm, opsional)</label><input class="form-control" id="hl-tfu" type="number" step="0.5" value="' + (latestH && latestH.tfuCm ? latestH.tfuCm : '') + '" placeholder="Dari buku KIA" /></div>' +
-        '      <div class="form-group"><label class="form-label" for="hl-djj">DJJ (bpm, opsional)</label><input class="form-control" id="hl-djj" type="number" value="' + (latestH && latestH.djjBpm ? latestH.djjBpm : '') + '" placeholder="Misal: 145" /></div>' +
-        '      <div class="form-group"><label class="form-label" for="hl-lila">LILA (cm, opsional)</label><input class="form-control" id="hl-lila" type="number" step="0.1" value="' + (latestH && latestH.lilaCm ? latestH.lilaCm : '') + '" placeholder="Misal: 25.5" /></div>' +
-        '      <div class="form-group"><label class="form-label" for="hl-hb">Hb (g/dL, opsional)</label><input class="form-control" id="hl-hb" type="number" step="0.1" value="' + (latestH && latestH.hb ? latestH.hb : '') + '" placeholder="Misal: 11.8" /></div>' +
-        '    </div>' +
-        '    <div class="form-group">' +
-        '      <label class="form-label">Keluhan Fisik Subjektif Hari Ini</label>' +
-        '      <div class="chip-group">' + complaintChips + '</div>' +
-        '    </div>' +
-        '    <div class="form-grid">' +
-        '      <div class="form-group">' +
-        '        <label class="form-label" for="hl-severity">Tingkat Kenyamanan / Keluhan</label>' +
-        '        <select class="form-control" id="hl-severity">' +
-        '          <option value="Tidak Ada">Tidak Ada Keluhan</option>' +
-        '          <option value="Ringan" selected>Ringan</option>' +
-        '          <option value="Sedang">Sedang (Perlu Dipantau)</option>' +
-        '          <option value="Berat">Berat (Disarankan Konsultasi Nakes)</option>' +
-        '        </select>' +
-        '      </div>' +
-        '      <div class="form-group">' +
-        '        <label class="form-label" for="hl-note">Catatan Perasaan / Kondisi Harian</label>' +
-        '        <input class="form-control" id="hl-note" type="text" placeholder="Ceritakan kondisi tubuh & perasaan hari ini..." />' +
-        '      </div>' +
-        '    </div>' +
-        '    <button type="submit" class="btn btn-primary">Simpan Catatan Kesehatan</button>' +
-        '  </form>' +
-        '</div>';
-    } else if (user.role === 'suami') {
-      actionPanelHtml =
-        '<div class="card-pink">' +
-        '  <div class="card-header">' +
-        '    <div>' +
-        '      <h2 class="card-title">Input Observasi &amp; Dukungan Suami Siaga</h2>' +
-        '      <p class="card-subtitle">Catatan Anda langsung terbaca oleh <strong>' + esc(bumil.initial) + '</strong> dan <strong>Nakes</strong>.</p>' +
-        '    </div>' +
-        '  </div>' +
-        '  <form id="form-husband-note">' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="hn-obs">Observasi Kondisi Fisik &amp; Emosi Istri Hari Ini</label>' +
-        '      <textarea class="form-control" id="hn-obs" placeholder="Contoh: Istri terlihat lebih tenang hari ini, nafsu makan membaik, kaki sedikit pegal sore..." required></textarea>' +
-        '    </div>' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="hn-sup">Dukungan Praktis yang Sudah Diberikan</label>' +
-        '      <input class="form-control" id="hn-sup" type="text" placeholder="Contoh: Menyiapkan TTD malam hari, menemani jalan santai 15 menit" required />' +
-        '    </div>' +
-        '    <button type="submit" class="btn btn-primary">Kirim Catatan Dukungan Suami</button>' +
-        '  </form>' +
-        '</div>';
-    } else if (user.role === 'nakes') {
-      actionPanelHtml =
-        '<div class="card-pink">' +
-        '  <div class="card-header">' +
-        '    <div>' +
-        '      <h2 class="card-title">Beri Catatan Edukasi &amp; Umpan Balik Non-Diagnostik</h2>' +
-        '      <p class="card-subtitle">Untuk pasien <strong>' + esc(bumil.initial) + '</strong> (<code>' + esc(bumil.id) + '</code>) &mdash; dilarang menuliskan diagnosis medis.</p>' +
-        '    </div>' +
-        '  </div>' +
-        '  <form id="form-nakes-feedback">' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="nf-cat">Kategori Pendampingan Edukatif</label>' +
-        '      <select class="form-control" id="nf-cat">' +
-        '        <option value="Pemantauan Rutin">Pemantauan Rutin</option>' +
-        '        <option value="Edukasi Nutrisi & TTD">Edukasi Nutrisi &amp; TTD</option>' +
-        '        <option value="Dukungan Kesejahteraan Psikologis">Dukungan Kesejahteraan Psikologis</option>' +
-        '        <option value="Prioritas Pendampingan Edukatif">Prioritas Pendampingan Edukatif</option>' +
-        '      </select>' +
-        '    </div>' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="nf-msg">Pesan Edukasi / Saran Tindak Lanjut Non-Klinis</label>' +
-        '      <textarea class="form-control" id="nf-msg" placeholder="Tuliskan saran pemantauan mandiri, anjuran jadwal kontrol ANC, atau edukasi pasangan..." required></textarea>' +
-        '    </div>' +
-        '    <button type="submit" class="btn btn-primary">Kirim Catatan ke Bumil &amp; Suami</button>' +
-        '  </form>' +
-        '</div>';
-    }
-
-    // Recent Logs Table
-    var logRows = hLogs
+    var recentAncRows = ancAll
+      .filter(function (a) { return a.status === 'Selesai'; })
       .slice()
       .reverse()
-      .slice(0, 6)
-      .map(function (l) {
+      .slice(0, 4)
+      .map(function (a) {
+        var vt = a.vitals || {};
         return (
           '<tr>' +
-          '  <td>' + esc(l.date) + '<br><span class="badge badge-cream">' + esc(l.source) + '</span></td>' +
-          '  <td><strong>' + l.gestationalWeeks + ' mgg</strong><br>BB: ' + l.weightKg + ' kg &bull; TD: ' + l.bpSys + '/' + l.bpDia + '<br>' +
-          '  <span style="font-size:12px;color:var(--text-muted);">TFU: ' + (l.tfuCm || '-') + ' cm &bull; DJJ: ' + (l.djjBpm || '-') + ' bpm &bull; LILA: ' + (l.lilaCm || '-') + ' cm &bull; Hb: ' + (l.hb || '-') + '</span></td>' +
-          '  <td>' + (l.complaints && l.complaints.length ? l.complaints.map(function (c) { return '<span class="badge badge-pink" style="margin:2px;">' + esc(c) + '</span>'; }).join('') : '<span class="badge badge-sage">Tidak ada</span>') +
-          '    <div style="font-size:12.5px;color:var(--text-secondary);margin-top:4px;">' + esc(l.feelingNote || '-') + '</div></td>' +
+          '  <td><span class="badge badge-pink">' + esc(a.visitCode) + '</span><br><span style="font-size:12px;color:var(--text-muted);">' + esc(a.date) + '</span></td>' +
+          '  <td><strong>' + a.scheduledWeek + ' mgg</strong><br>BB: ' + (vt.weightKg || '-') + ' kg &bull; TD: ' + (vt.bpSys || '-') + '/' + (vt.bpDia || '-') + ' mmHg<br>' +
+          '    <span style="font-size:12px;color:var(--text-muted);">TFU: ' + (vt.tfuCm || '-') + ' cm &bull; DJJ: ' + (vt.djjBpm || '-') + ' bpm &bull; Hb: ' + (vt.hb || '-') + ' g/dL</span></td>' +
+          '  <td>' + esc(a.complaints || '-') + '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">' + esc(a.note || '') + '</div></td>' +
           '</tr>'
         );
       })
       .join('');
 
-    // Notes from Nakes & Husband
-    var feedbackListHtml = nFeedback.length
-      ? nFeedback.slice(0, 3).map(function (f) {
-          return (
-            '<div class="card-cream" style="margin-bottom:8px;">' +
-            '  <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">' +
-            '    <strong>' + esc(f.nakesInitial) + '</strong>' +
-            '    <span class="badge badge-sage">' + esc(f.category) + ' &bull; ' + esc(f.date) + '</span>' +
-            '  </div>' +
-            '  <div style="font-size:13.5px;">' + esc(f.message) + '</div>' +
-            '</div>'
-          );
-        }).join('')
-      : '<p style="font-size:13px;color:var(--text-muted);">Belum ada catatan edukasi Nakes.</p>';
+    var recentPsychRows = pLogs
+      .slice()
+      .reverse()
+      .slice(0, 4)
+      .map(function (p) {
+        return (
+          '<tr>' +
+          '  <td>' + esc(p.date) + '</td>' +
+          '  <td><span class="badge ' + (p.moodScore <= 2 ? 'badge-coral' : 'badge-sage') + '">' + esc(p.mood) + '</span></td>' +
+          '  <td>Stres: <strong>' + p.stressLevel + '/5</strong> &bull; Tidur: ' + p.sleepQuality + '/5</td>' +
+          '  <td>' + esc(p.note || '-') + '</td>' +
+          '</tr>'
+        );
+      })
+      .join('');
 
-    var husbandNotesHtml = hNotes.length
-      ? hNotes.slice(0, 3).map(function (n) {
-          return (
-            '<div class="card-cream" style="margin-bottom:8px;">' +
-            '  <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;">' +
-            '    <strong>' + esc(n.suamiInitial) + '</strong>' +
-            '    <span class="badge badge-amber">' + esc(n.date) + '</span>' +
-            '  </div>' +
-            '  <div style="font-size:13.5px;"><strong>Observasi:</strong> ' + esc(n.observation) + '</div>' +
-            '  <div style="font-size:13px;color:var(--rose-deep);margin-top:3px;"><strong>Dukungan:</strong> ' + esc(n.supportGiven) + '</div>' +
-            '</div>'
-          );
-        }).join('')
-      : '<p style="font-size:13px;color:var(--text-muted);">Belum ada catatan observasi Suami.</p>';
+    var statusAlertCls = priority.level === 'high' ? 'alert-danger' : priority.level === 'medium' ? 'alert-warn' : priority.level === 'low' ? 'alert-success' : 'alert-info';
 
     container.innerHTML =
       '<div class="stack-md">' +
-      nakesTriageHtml +
-      '  <div class="alert ' + (priority.level === 'high' ? 'alert-danger' : priority.level === 'medium' ? 'alert-warn' : 'alert-success') + '">' +
-      '    <div>' +
-      '      <strong>Status Pemantauan ' + esc(bumil.initial) + ' (' + esc(bumil.id) + '): ' + esc(priority.label) + '</strong>' +
-      '      <div style="font-size:12.5px;margin-top:2px;">' + priority.reasons.map(esc).join(' &bull; ') + ' (Indikator edukatif non-diagnostik)</div>' +
+      roleContextBanner +
+      nurseOverviewHtml +
+      '  <div class="alert ' + statusAlertCls + '">' +
+      '    <div style="display:flex;justify-content:space-between;align-items:center;width:100%;flex-wrap:wrap;gap:10px;">' +
+      '      <div>' +
+      '        <strong>Ringkasan Perkembangan Ibu: ' + esc(bumil.name) + ' (' + esc(bumil.id) + ') &mdash; ' + esc(priority.label) + '</strong>' +
+      '        <div style="font-size:12.5px;margin-top:2px;">' + priority.reasons.map(esc).join(' &bull; ') + '</div>' +
+      '      </div>' +
+      (user.role === 'perawat'
+        ? '<button type="button" class="btn btn-excel btn-sm" data-export-excel-single="' + esc(bumil.id) + '">Convert Data ' + esc(bumil.name) + ' ke Excel (.xls)</button>'
+        : '') +
       '    </div>' +
       '  </div>' +
       '  <div class="grid-4">' +
       '    <div class="kpi-card"><span class="kpi-label">Usia Kehamilan</span><span class="kpi-value">' + weeks + ' Minggu</span><span class="kpi-note">' + esc(store.getTrimester(weeks)) + ' &bull; HPL: ' + esc(hpl) + '</span></div>' +
-      '    <div class="kpi-card"><span class="kpi-label">Objektif Terakhir</span><span class="kpi-value">' + (latestH ? latestH.weightKg + ' kg' : '-') + '</span><span class="kpi-note">TD: ' + (latestH ? latestH.bpSys + '/' + latestH.bpDia + ' mmHg' : '-') + ' &bull; DJJ: ' + (latestH && latestH.djjBpm ? latestH.djjBpm + ' bpm' : '-') + '</span></div>' +
-      '    <div class="kpi-card"><span class="kpi-label">Kondisi Psikologis</span><span class="kpi-value">' + (latestP ? esc(latestP.mood) : '-') + '</span><span class="kpi-note">Stres: ' + (latestP ? latestP.stressLevel + '/5' : '-') + ' &bull; Tidur: ' + (latestP ? latestP.sleepQuality + '/5' : '-') + '</span></div>' +
-      '    <div class="kpi-card"><span class="kpi-label">Kepatuhan Vitamin</span><span class="kpi-value">' + adherence.todayPct + '%</span><span class="kpi-note">' + adherence.todayTaken + '/' + adherence.todayTotal + ' hari ini &bull; ANC: ' + (nextAnc ? esc(nextAnc.visitCode) + ' (' + esc(nextAnc.date) + ')' : '-') + '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Pemeriksaan ANC</span><span class="kpi-value">' + ancDoneCount + ' / 6</span><span class="kpi-note">' +
+      (latestAnc && latestAnc.vitals ? 'BB: ' + (latestAnc.vitals.weightKg || '-') + ' kg &bull; TD: ' + (latestAnc.vitals.bpSys || '-') + '/' + (latestAnc.vitals.bpDia || '-') : 'Belum ada pemeriksaan selesai') +
+      '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Kondisi Psikologis</span><span class="kpi-value">' + (latestP ? esc(latestP.mood) : 'Belum Diisi') + '</span><span class="kpi-note">' +
+      (latestP ? 'Stres: ' + latestP.stressLevel + '/5 &bull; Tidur: ' + latestP.sleepQuality + '/5' : 'Menunggu isian ibu') +
+      '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Progres Edukasi</span><span class="kpi-value">' + eduStats.pct + '%</span><span class="kpi-note">' + eduStats.doneTotal + '/' + eduStats.totalItems + ' materi &bull; ' +
+      (eduStats.latestQuiz ? 'Kuis: ' + eduStats.latestQuiz.score + '/' + eduStats.latestQuiz.total : 'Belum kuis') +
+      '</span></div>' +
       '  </div>' +
-      actionPanelHtml +
       '  <div class="grid-2">' +
-      '    <div class="card"><div class="card-header"><h3 class="card-title">Grafik Tren Berat Badan</h3></div>' + weightChart + '</div>' +
-      '    <div class="card"><div class="card-header"><h3 class="card-title">Grafik Tren Tekanan Darah</h3></div>' + bpChart + '</div>' +
-      '  </div>' +
-      '  <div class="grid-2">' +
-      '    <div class="card"><div class="card-header"><h3 class="card-title">Catatan Edukasi Nakes</h3></div>' + feedbackListHtml + '</div>' +
-      '    <div class="card"><div class="card-header"><h3 class="card-title">Observasi &amp; Dukungan Suami</h3></div>' + husbandNotesHtml + '</div>' +
+      '    <div class="card"><div class="card-header"><h3 class="card-title">Tren Berat Badan Kehamilan (ANC)</h3></div>' + weightChart + '</div>' +
+      '    <div class="card"><div class="card-header"><h3 class="card-title">Tren Tekanan Darah (ANC)</h3></div>' + bpChart + '</div>' +
       '  </div>' +
       '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">Riwayat Pemantauan Kesehatan Terbaru</h3></div>' +
-      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal &amp; Sumber</th><th>Data Objektif</th><th>Keluhan &amp; Catatan Subjektif</th></tr></thead><tbody>' + logRows + '</tbody></table></div>' +
+      '    <div class="card-header"><h3 class="card-title">Tren Psikologis &amp; Tingkat Stres Ibu</h3></div>' +
+      psychChart +
+      '  </div>' +
+      '  <div class="grid-2">' +
+      '    <div class="card">' +
+      '      <div class="card-header">' +
+      '        <h3 class="card-title">Pemeriksaan ANC Selesai Terbaru</h3>' +
+      '        <button type="button" class="btn btn-soft btn-sm" data-goto-route="anc">Lihat Semua ANC</button>' +
+      '      </div>' +
+      '      <div class="table-wrap"><table class="data-table"><thead><tr><th>Kunjungan</th><th>Tanda Vital</th><th>Keluhan &amp; Catatan</th></tr></thead><tbody>' +
+      (recentAncRows || '<tr><td colspan="3" style="color:var(--text-muted);">Belum ada kunjungan ANC yang diselesaikan oleh ibu.</td></tr>') +
+      '      </tbody></table></div>' +
+      '    </div>' +
+      '    <div class="card">' +
+      '      <div class="card-header">' +
+      '        <h3 class="card-title">Catatan Psikologis Ibu Terbaru</h3>' +
+      '        <button type="button" class="btn btn-soft btn-sm" data-goto-route="psychology">Lihat Semua Psikologis</button>' +
+      '      </div>' +
+      '      <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Mood</th><th>Indikator</th><th>Catatan</th></tr></thead><tbody>' +
+      (recentPsychRows || '<tr><td colspan="4" style="color:var(--text-muted);">Belum ada catatan psikologis yang diisi oleh ibu.</td></tr>') +
+      '      </tbody></table></div>' +
+      '    </div>' +
       '  </div>' +
       '</div>';
 
     ui.bindPatientSelectorStrip(container);
-    container.querySelectorAll('table [data-select-patient]').forEach(function (btn) {
+
+    var searchInput = document.getElementById('nurse-patient-search');
+    if (searchInput) {
+      searchInput.addEventListener('input', function (e) {
+        nurseSearchQuery = e.target.value;
+        var pos = e.target.selectionStart;
+        render(container);
+        var restored = document.getElementById('nurse-patient-search');
+        if (restored) {
+          restored.focus();
+          try { restored.setSelectionRange(pos, pos); } catch (err) {}
+        }
+      });
+    }
+
+    container.querySelectorAll('[data-goto-route]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        store.setSelectedPatientId(btn.getAttribute('data-select-patient'));
+        global.HiBumilApp.navigate(btn.getAttribute('data-goto-route'));
       });
     });
-
-    var hlForm = document.getElementById('form-health-log');
-    if (hlForm) {
-      hlForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var checked = Array.prototype.slice
-          .call(hlForm.querySelectorAll('input[name="complaint"]:checked'))
-          .map(function (el) { return el.value; });
-        store.addHealthLog(bumilId, {
-          gestationalWeeks: document.getElementById('hl-weeks').value,
-          weightKg: document.getElementById('hl-weight').value,
-          bpSys: document.getElementById('hl-sys').value,
-          bpDia: document.getElementById('hl-dia').value,
-          tfuCm: document.getElementById('hl-tfu').value,
-          djjBpm: document.getElementById('hl-djj').value,
-          lilaCm: document.getElementById('hl-lila').value,
-          hb: document.getElementById('hl-hb').value,
-          complaints: checked,
-          severity: document.getElementById('hl-severity').value,
-          feelingNote: document.getElementById('hl-note').value
-        });
-        ui.showToast('Catatan kesehatan tersimpan & tersinkronisasi ke Suami & Nakes.');
-      });
-    }
-
-    var hnForm = document.getElementById('form-husband-note');
-    if (hnForm) {
-      hnForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        store.addHusbandNote(bumilId, {
-          observation: document.getElementById('hn-obs').value,
-          supportGiven: document.getElementById('hn-sup').value
-        });
-        ui.showToast('Catatan dukungan Suami terkirim ke Istri & Nakes.');
-      });
-    }
-
-    var nfForm = document.getElementById('form-nakes-feedback');
-    if (nfForm) {
-      nfForm.addEventListener('submit', function (e) {
-        e.preventDefault();
-        store.addNakesFeedback(bumilId, {
-          category: document.getElementById('nf-cat').value,
-          message: document.getElementById('nf-msg').value
-        });
-        ui.showToast('Catatan edukasi Nakes terkirim ke Bumil & Suami.');
-      });
-    }
   }
 
-  global.BumiluvViews = global.BumiluvViews || {};
-  global.BumiluvViews.dashboard = { render: render };
+  global.HiBumilViews = global.HiBumilViews || {};
+  global.HiBumilViews.dashboard = { render: render };
 })(window);

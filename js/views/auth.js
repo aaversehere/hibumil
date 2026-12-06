@@ -1,210 +1,222 @@
 /* ==========================================================================
-   BUMILUV — Auth View (Login, Bumil/Suami Self-Registration & Demo Mode)
+   HiBumil — Auth View (Zero Demo Accounts • Mandatory Sign Up Before Login)
+   Supports 3 Roles: Pasien (Ibu Hamil), Suami, Perawat
    ========================================================================== */
 (function (global) {
-  var currentTab = 'login'; // 'login' | 'reg-bumil' | 'reg-suami'
-
-  var DEMO_ACCOUNTS = [
-    {
-      roleLabel: 'Admin Sistem',
-      badge: 'badge-lavender',
-      initial: 'Adm. S.P.',
-      id: 'ADM-001',
-      pin: '1234',
-      desc: 'Kelola & buat kredensial akun Tenaga Kesehatan (Nakes).'
-    },
-    {
-      roleLabel: 'Tenaga Kesehatan',
-      badge: 'badge-sage',
-      initial: 'Bd. R.K.',
-      id: 'NKS-001',
-      pin: '1234',
-      desc: 'Pantau semua Bumil & Suami, catat ANC 10T, kelola Video Edukasi.'
-    },
-    {
-      roleLabel: 'Ibu Hamil',
-      badge: 'badge-pink',
-      initial: 'Ny. A.S.',
-      id: 'BML-2026-01',
-      pin: '1234',
-      desc: 'Kode Keluarga: KEL-AS26 (26 minggu). Catat fisik, psikologis, tracker & vitamin.'
-    },
-    {
-      roleLabel: 'Suami',
-      badge: 'badge-amber',
-      initial: 'Tn. B.R.',
-      id: 'SMI-2026-01',
-      pin: '1234',
-      desc: 'Terhubung ke Ny. A.S. Pantau kondisi istri & beri catatan dukungan.'
-    }
-  ];
+  var currentTab = 'signup'; // Default to 'signup' when no users exist yet, or 'login'
+  var selectedRole = 'bumil'; // 'bumil' | 'suami' | 'perawat'
+  var prefillLoginId = '';
+  var signupSuccessBanner = '';
+  var initializedDefaultTab = false;
 
   function render(container) {
-    var store = global.BumiluvStore;
+    var store = global.HiBumilStore;
     var esc = store.esc;
 
-    var demoCardsHtml = DEMO_ACCOUNTS.map(function (acc, idx) {
-      return (
-        '<div class="demo-card">' +
-        '  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
-        '    <span class="badge ' + acc.badge + '">' + esc(acc.roleLabel) + '</span>' +
-        '    <span class="user-id">' + esc(acc.id) + '</span>' +
-        '  </div>' +
-        '  <div style="font-weight:800;font-size:15px;">' + esc(acc.initial) + ' &bull; PIN: <code>' + esc(acc.pin) + '</code></div>' +
-        '  <div class="demo-card-meta">' + esc(acc.desc) + '</div>' +
-        '  <div class="demo-card-actions">' +
-        '    <button type="button" class="btn btn-outline btn-sm" data-demo-fill="' + idx + '">Quick Fill</button>' +
-        '    <button type="button" class="btn btn-primary btn-sm" data-demo-login="' + idx + '">Masuk Cepat</button>' +
-        '  </div>' +
-        '</div>'
-      );
-    }).join('');
+    if (!initializedDefaultTab) {
+      var anyUsers =
+        store.getUsersByRole('bumil').length +
+        store.getUsersByRole('suami').length +
+        store.getUsersByRole('perawat').length;
+      currentTab = anyUsers > 0 ? 'login' : 'signup';
+      initializedDefaultTab = true;
+    }
+
+    var roleSelectorHtml =
+      '<div class="role-selector-grid" role="radiogroup" aria-label="Pilih Peran Pendaftaran">' +
+      '  <button type="button" class="role-select-btn ' + (selectedRole === 'bumil' ? 'active' : '') + '" data-select-role="bumil">' +
+      '    <span class="role-select-title">Pasien (Ibu Hamil)</span>' +
+      '    <span class="role-select-desc">Isi Psikologis, ANC &amp; Edukasi</span>' +
+      '  </button>' +
+      '  <button type="button" class="role-select-btn ' + (selectedRole === 'suami' ? 'active' : '') + '" data-select-role="suami">' +
+      '    <span class="role-select-title">Suami</span>' +
+      '    <span class="role-select-desc">Pantau kehamilan istri</span>' +
+      '  </button>' +
+      '  <button type="button" class="role-select-btn ' + (selectedRole === 'perawat' ? 'active' : '') + '" data-select-role="perawat">' +
+      '    <span class="role-select-title">Perawat</span>' +
+      '    <span class="role-select-desc">Monitoring ibu &amp; Excel</span>' +
+      '  </button>' +
+      '</div>';
 
     var formHtml = '';
     if (currentTab === 'login') {
       formHtml =
-        '<form id="form-login">' +
+        (signupSuccessBanner
+          ? '<div class="alert alert-success" style="margin-bottom:14px;"><span>' + signupSuccessBanner + '</span></div>'
+          : '') +
+        '<form id="form-login" class="apk-auth-form">' +
         '  <div class="form-group">' +
-        '    <label class="form-label" for="login-id">Inisial atau ID Unik</label>' +
-        '    <input class="form-control" id="login-id" type="text" placeholder="Contoh: Ny. A.S. atau BML-2026-01" required />' +
-        '    <span class="form-hint">Privasi: Gunakan Inisial atau ID Simulasi, bukan nama asli.</span>' +
+        '    <label class="form-label" for="login-id">Username atau ID Akun</label>' +
+        '    <input class="form-control apk-input" id="login-id" type="text" value="' + esc(prefillLoginId) + '" placeholder="Masukkan username yang sudah didaftarkan" autocomplete="username" required />' +
         '  </div>' +
         '  <div class="form-group">' +
-        '    <label class="form-label" for="login-pin">PIN / Password</label>' +
-        '    <input class="form-control" id="login-pin" type="password" placeholder="Masukkan PIN (Demo: 1234)" required />' +
+        '    <label class="form-label" for="login-pin">Password / PIN</label>' +
+        '    <input class="form-control apk-input" id="login-pin" type="password" placeholder="Masukkan Password / PIN Anda" autocomplete="current-password" required />' +
         '  </div>' +
         '  <div id="auth-error" class="alert alert-danger hidden" style="margin-bottom:12px;"></div>' +
-        '  <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Masuk ke BUMILUV</button>' +
-        '  <div class="alert alert-info" style="margin-top:14px;">' +
-        '    <span><strong>Akses Nakes Terisolasi:</strong> Tenaga Kesehatan tidak memiliki registrasi publik dan hanya dapat masuk menggunakan akun yang dibuat oleh Admin.</span>' +
-        '  </div>' +
-        '</form>';
-    } else if (currentTab === 'reg-bumil') {
-      formHtml =
-        '<form id="form-reg-bumil">' +
-        '  <div class="alert alert-warn" style="margin-bottom:12px;">' +
-        '    <span><strong>Perlindungan Privasi:</strong> DILARANG memasukkan nama lengkap. Gunakan inisial saja (misal: <code>Ny. R.M.</code>).</span>' +
-        '  </div>' +
-        '  <div class="form-group">' +
-        '    <label class="form-label" for="bumil-initial">Inisial Ibu Hamil</label>' +
-        '    <input class="form-control" id="bumil-initial" type="text" maxlength="16" placeholder="Contoh: Ny. R.M." required />' +
-        '  </div>' +
-        '  <div class="form-grid">' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="bumil-hpht">HPHT (Hari Pertama Haid Terakhir)</label>' +
-        '      <input class="form-control" id="bumil-hpht" type="date" value="' + esc(global.BumiluvSeed.isoDateOffset(-140)) + '" required />' +
-        '    </div>' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="bumil-height">Tinggi Badan (cm)</label>' +
-        '      <input class="form-control" id="bumil-height" type="number" min="130" max="195" value="158" required />' +
-        '    </div>' +
-        '  </div>' +
-        '  <div class="form-group">' +
-        '    <label class="form-label" for="bumil-pin">Buat PIN / Password (min. 4 karakter)</label>' +
-        '    <input class="form-control" id="bumil-pin" type="password" minlength="4" placeholder="Contoh: 1234" required />' +
-        '  </div>' +
-        '  <div id="auth-error" class="alert alert-danger hidden" style="margin-bottom:12px;"></div>' +
-        '  <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Daftar Akun Ibu Hamil</button>' +
+        '  <button type="submit" class="btn btn-primary btn-lg apk-submit-btn">Masuk ke HiBumil</button>' +
+        '  <p class="apk-footnote">Belum punya akun? Klik tab <strong>Sign Up (Daftar)</strong> di atas terlebih dahulu.</p>' +
         '</form>';
     } else {
-      formHtml =
-        '<form id="form-reg-suami">' +
-        '  <div class="alert alert-warn" style="margin-bottom:12px;">' +
-        '    <span><strong>Privasi &amp; Pairing:</strong> Gunakan inisial (misal: <code>Tn. F.A.</code>) dan masukkan Kode Koneksi Keluarga dari akun istri.</span>' +
-        '  </div>' +
-        '  <div class="form-group">' +
-        '    <label class="form-label" for="suami-initial">Inisial Suami</label>' +
-        '    <input class="form-control" id="suami-initial" type="text" maxlength="16" placeholder="Contoh: Tn. F.A." required />' +
-        '  </div>' +
-        '  <div class="form-group">' +
-        '    <label class="form-label" for="suami-code">Kode Koneksi Keluarga Istri</label>' +
-        '    <input class="form-control" id="suami-code" type="text" placeholder="Contoh: KEL-AS26" required />' +
-        '    <span class="form-hint">Kode pairing Demo Ny. A.S. adalah <strong>KEL-AS26</strong>.</span>' +
-        '  </div>' +
-        '  <div class="form-group">' +
-        '    <label class="form-label" for="suami-pin">Buat PIN / Password (min. 4 karakter)</label>' +
-        '    <input class="form-control" id="suami-pin" type="password" minlength="4" placeholder="Contoh: 1234" required />' +
-        '  </div>' +
-        '  <div id="auth-error" class="alert alert-danger hidden" style="margin-bottom:12px;"></div>' +
-        '  <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">Daftar &amp; Tautkan Akun Suami</button>' +
-        '</form>';
+      if (selectedRole === 'bumil') {
+        formHtml =
+          roleSelectorHtml +
+          '<form id="form-reg-pasien" class="apk-auth-form">' +
+          '  <div class="form-grid">' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="pasien-name">Nama Ibu Hamil</label>' +
+          '      <input class="form-control apk-input" id="pasien-name" type="text" placeholder="Contoh: Ny. Yuni" required />' +
+          '    </div>' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="pasien-username">Username Login</label>' +
+          '      <input class="form-control apk-input" id="pasien-username" type="text" placeholder="Contoh: yuni2026" required />' +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="form-grid">' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="pasien-hpht">Tanggal HPHT</label>' +
+          '      <input class="form-control apk-input" id="pasien-hpht" type="date" value="' + esc(global.HiBumilSeed.isoDateOffset(-84)) + '" required />' +
+          '    </div>' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="pasien-height">Tinggi Badan (cm)</label>' +
+          '      <input class="form-control apk-input" id="pasien-height" type="number" min="130" max="195" placeholder="Contoh: 158" required />' +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="form-grid">' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="pasien-age">Usia Ibu (Tahun)</label>' +
+          '      <input class="form-control apk-input" id="pasien-age" type="number" min="15" max="55" placeholder="Contoh: 27" required />' +
+          '    </div>' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="pasien-pin">Buat Password / PIN</label>' +
+          '      <input class="form-control apk-input" id="pasien-pin" type="password" minlength="4" placeholder="Minimal 4 karakter" required />' +
+          '    </div>' +
+          '  </div>' +
+          '  <div id="auth-error" class="alert alert-danger hidden" style="margin-bottom:12px;"></div>' +
+          '  <button type="submit" class="btn btn-primary btn-lg apk-submit-btn">Sign Up Akun Pasien</button>' +
+          '  <p class="apk-footnote">Kode Koneksi untuk Suami akan dibuat otomatis dan dapat dilihat di Panel Pasien setelah Anda Login.</p>' +
+          '</form>';
+      } else if (selectedRole === 'suami') {
+        formHtml =
+          roleSelectorHtml +
+          '<form id="form-reg-suami" class="apk-auth-form">' +
+          '  <div class="form-grid">' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="suami-name">Nama Suami</label>' +
+          '      <input class="form-control apk-input" id="suami-name" type="text" placeholder="Contoh: Tn. Andi" required />' +
+          '    </div>' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="suami-username">Username Login</label>' +
+          '      <input class="form-control apk-input" id="suami-username" type="text" placeholder="Contoh: andi2026" required />' +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="form-group">' +
+          '    <label class="form-label" for="suami-code">Kode Koneksi dari Istri (Opsional saat daftar)</label>' +
+          '    <input class="form-control apk-input" id="suami-code" type="text" placeholder="Contoh: HB-YU4829 (bisa diisi sekarang atau setelah login)" />' +
+          '    <span class="form-hint">Dapatkan Kode Koneksi dari akun Istri di Panel Pasien untuk melihat perkembangan kehamilannya.</span>' +
+          '  </div>' +
+          '  <div class="form-group">' +
+          '    <label class="form-label" for="suami-pin">Buat Password / PIN</label>' +
+          '    <input class="form-control apk-input" id="suami-pin" type="password" minlength="4" placeholder="Minimal 4 karakter" required />' +
+          '  </div>' +
+          '  <div id="auth-error" class="alert alert-danger hidden" style="margin-bottom:12px;"></div>' +
+          '  <button type="submit" class="btn btn-primary btn-lg apk-submit-btn">Sign Up Akun Suami</button>' +
+          '</form>';
+      } else {
+        formHtml =
+          roleSelectorHtml +
+          '<form id="form-reg-perawat" class="apk-auth-form">' +
+          '  <div class="form-grid">' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="perawat-name">Nama Perawat</label>' +
+          '      <input class="form-control apk-input" id="perawat-name" type="text" placeholder="Contoh: Ns. Sari, S.Kep." required />' +
+          '    </div>' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="perawat-username">Username Login</label>' +
+          '      <input class="form-control apk-input" id="perawat-username" type="text" placeholder="Contoh: ners_sari" required />' +
+          '    </div>' +
+          '  </div>' +
+          '  <div class="form-group">' +
+          '    <label class="form-label" for="perawat-unit">Unit / Ruang Pelayanan</label>' +
+          '    <input class="form-control apk-input" id="perawat-unit" type="text" placeholder="Contoh: Poli KIA / Puskesmas / RSIA" required />' +
+          '  </div>' +
+          '  <div class="form-group">' +
+          '    <label class="form-label" for="perawat-pin">Buat Password / PIN</label>' +
+          '    <input class="form-control apk-input" id="perawat-pin" type="password" minlength="4" placeholder="Minimal 4 karakter" required />' +
+          '  </div>' +
+          '  <div id="auth-error" class="alert alert-danger hidden" style="margin-bottom:12px;"></div>' +
+          '  <button type="submit" class="btn btn-primary btn-lg apk-submit-btn">Sign Up Akun Perawat</button>' +
+          '</form>';
+      }
     }
 
     container.innerHTML =
-      '<div class="auth-wrapper">' +
-      '  <section class="auth-hero">' +
-      '    <div class="auth-hero-header">' +
-      '      <div class="brand-logo" style="width:52px;height:52px;font-size:24px;">B</div>' +
-      '      <div>' +
-      '        <h2 style="margin:0;">BUMILUV</h2>' +
-      '        <div style="font-size:13px;color:var(--text-secondary);font-weight:700;">Pemantauan Kehamilan Objektif &amp; Subjektif (Fisik &amp; Psikologis)</div>' +
+      '<div class="apk-auth-screen">' +
+      '  <section class="apk-auth-showcase">' +
+      '    <div class="apk-showcase-inner">' +
+      '      <div class="apk-brand-Lockup">' +
+      '        <div class="apk-app-icon">HB</div>' +
+      '        <div>' +
+      '          <span class="apk-kicker">WEB APK &bull; MATERNAL CARE</span>' +
+      '          <h1 class="apk-hero-title">HiBumil</h1>' +
+      '        </div>' +
+      '      </div>' +
+      '      <p class="apk-hero-tagline">Platform Pemantauan Kehamilan Terpadu yang menghubungkan Pasien Ibu Hamil, Suami, dan Perawat secara real-time.</p>' +
+      '      <div class="apk-feature-pills">' +
+      '        <span class="apk-pill">Psikologis Ibu</span>' +
+      '        <span class="apk-pill">Pemeriksaan ANC</span>' +
+      '        <span class="apk-pill">Edukasi Kehamilan</span>' +
+      '        <span class="apk-pill">Koneksi Suami</span>' +
+      '        <span class="apk-pill">Monitoring Perawat &amp; Excel</span>' +
+      '      </div>' +
+      '      <div class="apk-role-overview">' +
+      '        <div class="apk-role-item">' +
+      '          <div class="apk-role-badge badge-pink">1. Panel Pasien</div>' +
+      '          <p>Mengisi kondisi Psikologis, pemeriksaan ANC, dan materi/kuis Edukasi serta membagikan Kode Koneksi untuk Suami.</p>' +
+      '        </div>' +
+      '        <div class="apk-role-item">' +
+      '          <div class="apk-role-badge badge-amber">2. Panel Suami</div>' +
+      '          <p>Terhubung dengan Kode Koneksi dari istri untuk melihat seluruh perkembangan kehamilan istri secara real-time.</p>' +
+      '        </div>' +
+      '        <div class="apk-role-item">' +
+      '          <div class="apk-role-badge badge-sage">3. Panel Perawat</div>' +
+      '          <p>Memonitoring perkembangan seluruh ibu hamil secara menyeluruh dan mengonversi data pasien ke format Excel.</p>' +
+      '        </div>' +
       '      </div>' +
       '    </div>' +
-      '    <p>Platform simulasi edukatif terhubung antara <strong>Ibu Hamil</strong>, <strong>Suami Siaga</strong>, <strong>Tenaga Kesehatan (Nakes)</strong>, dan <strong>Admin Sistem</strong> — berjalan 100% mandiri di browser Anda.</p>' +
-      '    <div class="compliance-box">' +
-      '      <strong>Kepatuhan Simulasi &amp; Non-Diagnostik:</strong> Tidak menyimpan nama asli pasien (hanya Inisial &amp; ID Unik), tidak menghasilkan diagnosis medis/psikologis, dan tidak menggunakan API eksternal.' +
-      '    </div>' +
-      '    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-      '      <h3 style="margin:0;font-size:15.5px;">Akun Simulasi Siap Pakai (Demo Mode)</h3>' +
-      '      <button type="button" id="btn-reset-demo" class="btn btn-outline btn-sm">Reset Data Simulasi</button>' +
-      '    </div>' +
-      '    <div class="demo-grid">' + demoCardsHtml + '</div>' +
       '  </section>' +
-      '  <section class="auth-panel">' +
-      '    <div class="auth-tabs" role="tablist">' +
-      '      <button type="button" class="auth-tab ' + (currentTab === 'login' ? 'active' : '') + '" data-auth-tab="login">Masuk</button>' +
-      '      <button type="button" class="auth-tab ' + (currentTab === 'reg-bumil' ? 'active' : '') + '" data-auth-tab="reg-bumil">Daftar Bumil</button>' +
-      '      <button type="button" class="auth-tab ' + (currentTab === 'reg-suami' ? 'active' : '') + '" data-auth-tab="reg-suami">Daftar Suami</button>' +
-      '    </div>' +
+      '  <section class="apk-auth-sheet">' +
+      '    <div class="apk-sheet-card">' +
+      '      <div class="apk-sheet-handle" aria-hidden="true"></div>' +
+      '      <div class="apk-sheet-head">' +
+      '        <h2>Selamat Datang di HiBumil</h2>' +
+      '        <p>Silakan Sign Up terlebih dahulu, lalu Login menggunakan akun Anda.</p>' +
+      '      </div>' +
+      '      <div class="auth-tabs" role="tablist">' +
+      '        <button type="button" class="auth-tab ' + (currentTab === 'signup' ? 'active' : '') + '" data-auth-tab="signup">Sign Up (Daftar)</button>' +
+      '        <button type="button" class="auth-tab ' + (currentTab === 'login' ? 'active' : '') + '" data-auth-tab="login">Login (Masuk)</button>' +
+      '      </div>' +
       formHtml +
+      '    </div>' +
       '  </section>' +
       '</div>';
 
-    // Bind tab switching
+    // Tab switching
     container.querySelectorAll('[data-auth-tab]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         currentTab = btn.getAttribute('data-auth-tab');
+        if (currentTab === 'signup') signupSuccessBanner = '';
         render(container);
       });
     });
 
-    // Bind Demo Quick Fill & Quick Login
-    container.querySelectorAll('[data-demo-fill]').forEach(function (btn) {
+    // Role selector inside Sign Up
+    container.querySelectorAll('[data-select-role]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var acc = DEMO_ACCOUNTS[Number(btn.getAttribute('data-demo-fill'))];
-        if (currentTab !== 'login') {
-          currentTab = 'login';
-          render(container);
-        }
-        var idEl = document.getElementById('login-id');
-        var pinEl = document.getElementById('login-pin');
-        if (idEl && pinEl) {
-          idEl.value = acc.id;
-          pinEl.value = acc.pin;
-          global.BumiluvUI.showToast('Kredensial ' + acc.initial + ' diisikan. Klik Masuk.');
-        }
+        selectedRole = btn.getAttribute('data-select-role');
+        render(container);
       });
     });
-
-    container.querySelectorAll('[data-demo-login]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var acc = DEMO_ACCOUNTS[Number(btn.getAttribute('data-demo-login'))];
-        var res = store.login(acc.id, acc.pin);
-        if (!res.ok) {
-          global.BumiluvUI.showToast(res.message);
-        } else {
-          global.BumiluvUI.showToast('Berhasil masuk sebagai ' + res.user.initial);
-        }
-      });
-    });
-
-    var resetBtn = document.getElementById('btn-reset-demo');
-    if (resetBtn) {
-      resetBtn.addEventListener('click', function () {
-        store.resetSimulationData();
-        global.BumiluvUI.showToast('Data simulasi dikembalikan ke kondisi awal.');
-      });
-    }
 
     function showErr(msg) {
       var box = document.getElementById('auth-error');
@@ -214,6 +226,7 @@
       }
     }
 
+    // Login Handler
     var loginForm = document.getElementById('form-login');
     if (loginForm) {
       loginForm.addEventListener('submit', function (e) {
@@ -224,47 +237,89 @@
         if (!res.ok) {
           showErr(res.message);
         } else {
-          global.BumiluvUI.showToast('Selamat datang, ' + res.user.initial);
+          signupSuccessBanner = '';
+          prefillLoginId = '';
+          global.HiBumilUI.showToast('Selamat datang di HiBumil, ' + res.user.name + '!');
         }
       });
     }
 
-    var bumilForm = document.getElementById('form-reg-bumil');
-    if (bumilForm) {
-      bumilForm.addEventListener('submit', function (e) {
+    // Sign Up Pasien Handler -> Redirect to Login tab
+    var pasienForm = document.getElementById('form-reg-pasien');
+    if (pasienForm) {
+      pasienForm.addEventListener('submit', function (e) {
         e.preventDefault();
-        var res = store.registerBumil({
-          initial: document.getElementById('bumil-initial').value,
-          hpht: document.getElementById('bumil-hpht').value,
-          heightCm: document.getElementById('bumil-height').value,
-          pin: document.getElementById('bumil-pin').value
+        var res = store.registerPasien({
+          name: document.getElementById('pasien-name').value,
+          username: document.getElementById('pasien-username').value,
+          hpht: document.getElementById('pasien-hpht').value,
+          heightCm: document.getElementById('pasien-height').value,
+          age: document.getElementById('pasien-age').value,
+          pin: document.getElementById('pasien-pin').value
         });
         if (!res.ok) {
           showErr(res.message);
         } else {
-          global.BumiluvUI.showToast('Akun Bumil dibuat! Kode Keluarga: ' + res.user.pairingCode);
+          prefillLoginId = res.user.username;
+          signupSuccessBanner =
+            '<strong>Sign Up Pasien Berhasil!</strong> Username: <code>' + esc(res.user.username) + '</code> (ID: <code>' + esc(res.user.id) + '</code>). Silakan masukkan Password/PIN untuk Login.';
+          currentTab = 'login';
+          global.HiBumilUI.showToast('Pendaftaran Pasien berhasil! Silakan Login.');
+          render(container);
         }
       });
     }
 
+    // Sign Up Suami Handler -> Redirect to Login tab
     var suamiForm = document.getElementById('form-reg-suami');
     if (suamiForm) {
       suamiForm.addEventListener('submit', function (e) {
         e.preventDefault();
         var res = store.registerSuami({
-          initial: document.getElementById('suami-initial').value,
+          name: document.getElementById('suami-name').value,
+          username: document.getElementById('suami-username').value,
           pairingCode: document.getElementById('suami-code').value,
           pin: document.getElementById('suami-pin').value
         });
         if (!res.ok) {
           showErr(res.message);
         } else {
-          global.BumiluvUI.showToast('Berhasil terhubung dengan ' + res.wife.initial);
+          prefillLoginId = res.user.username;
+          var linkedText = res.wife ? ' Terhubung dengan istri: <strong>' + esc(res.wife.name) + '</strong>.' : '';
+          signupSuccessBanner =
+            '<strong>Sign Up Suami Berhasil!</strong> Username: <code>' + esc(res.user.username) + '</code>.' + linkedText + ' Silakan Login untuk masuk ke Panel Suami.';
+          currentTab = 'login';
+          global.HiBumilUI.showToast('Pendaftaran Suami berhasil! Silakan Login.');
+          render(container);
+        }
+      });
+    }
+
+    // Sign Up Perawat Handler -> Redirect to Login tab
+    var perawatForm = document.getElementById('form-reg-perawat');
+    if (perawatForm) {
+      perawatForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var res = store.registerPerawat({
+          name: document.getElementById('perawat-name').value,
+          username: document.getElementById('perawat-username').value,
+          unit: document.getElementById('perawat-unit').value,
+          pin: document.getElementById('perawat-pin').value
+        });
+        if (!res.ok) {
+          showErr(res.message);
+        } else {
+          prefillLoginId = res.user.username;
+          signupSuccessBanner =
+            '<strong>Sign Up Perawat Berhasil!</strong> Username: <code>' + esc(res.user.username) + '</code> (ID: <code>' + esc(res.user.id) + '</code>). Silakan Login untuk masuk ke Panel Perawat.';
+          currentTab = 'login';
+          global.HiBumilUI.showToast('Pendaftaran Perawat berhasil! Silakan Login.');
+          render(container);
         }
       });
     }
   }
 
-  global.BumiluvViews = global.BumiluvViews || {};
-  global.BumiluvViews.auth = { render: render };
+  global.HiBumilViews = global.HiBumilViews || {};
+  global.HiBumilViews.auth = { render: render };
 })(window);
