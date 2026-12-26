@@ -155,7 +155,7 @@
       id: 'vid-baby-blues',
       title: 'Video 1 • Ibu Juga Butuh Dipeluk: Edukasi Baby Blues pada Ibu Postpartum',
       category: 'Kesehatan Psikologis & Dukungan Keluarga',
-      duration: '03:20',
+      duration: '03:25',
       description: 'Edukasi mengenal Baby Blues Syndrome setelah melahirkan, penyebab perubahan hormon & adaptasi peran, 5 bentuk dukungan suami dan keluarga, serta perbedaan Baby Blues dengan Depresi Postpartum.',
       videoSrc: 'assets/videos/Video1_Baby_Blues_Ibu_Juga_Butuh_Dipeluk.mp4',
       sourceType: 'local',

@@ -1,7 +1,5 @@
 /* ==========================================================================
-   HiBumil — Modul Perkembangan Janin
-   Input: Tanggal, Usia Kehamilan (Minggu), HPL, Berat Janin (gram), Catatan
-   Dilengkapi grafik SVG pertumbuhan berat janin & riwayat perkembangan.
+   HiBumil — Perkembangan Janin
    ========================================================================== */
 (function (global) {
   function render(container) {
@@ -12,15 +10,14 @@
     if (!user) return;
 
     if (user.role === 'suami' && !user.linkedBumilId) {
-      container.innerHTML =
-        '<div class="alert alert-warn"><span>Akun Suami belum terhubung dengan akun Istri. Silakan tautkan Kode Koneksi di <strong>Beranda</strong> atau <strong>Profil</strong>.</span></div>';
+      container.innerHTML = '<div class="alert alert-warn">Tautkan Kode Koneksi istri terlebih dahulu di Beranda atau Profil.</div>';
       return;
     }
 
     var bumilId = store.getEffectiveBumilId();
     var bumil = bumilId ? store.getUserById(bumilId) : null;
     if (!bumil) {
-      container.innerHTML = '<div class="alert alert-info"><span>Belum ada pasien Ibu Hamil terdaftar untuk dipantau.</span></div>';
+      container.innerHTML = '<div class="alert alert-info">Belum ada data ibu hamil.</div>';
       return;
     }
 
@@ -32,49 +29,26 @@
     var logs = store.getFetusLogs(bumilId);
     var lastLog = logs.length ? logs[logs.length - 1] : null;
 
-    var formHtml = '';
-    if (isPasien) {
-      formHtml =
-        '<div class="card">' +
-        '  <div class="card-header">' +
-        '    <div>' +
-        '      <h2 class="card-title">Catat Perkembangan Janin</h2>' +
-        '      <p class="card-subtitle">Simpan perkiraan berat janin (dari USG/pemeriksaan) dan catatan gerakan janin.</p>' +
-        '    </div>' +
-        '  </div>' +
+    var formHtml = isPasien
+      ? '<div class="card">' +
+        '  <div class="card-header"><h2 class="card-title">Catat Perkembangan Janin</h2></div>' +
         '  <form id="form-fetus">' +
         '    <div class="form-grid">' +
-        '      <div class="form-group">' +
-        '        <label class="form-label" for="fet-date">Tanggal</label>' +
-        '        <input class="form-control" id="fet-date" type="date" value="' + esc(store.todayIso()) + '" required />' +
-        '      </div>' +
-        '      <div class="form-group">' +
-        '        <label class="form-label" for="fet-week">Usia Kehamilan (Minggu)</label>' +
-        '        <input class="form-control" id="fet-week" type="number" min="4" max="42" value="' + currentWeeks + '" required />' +
-        '      </div>' +
-        '      <div class="form-group">' +
-        '        <label class="form-label" for="fet-hpl">HPL (Hari Perkiraan Lahir)</label>' +
-        '        <input class="form-control" id="fet-hpl" type="text" value="' + esc(hpl) + '" readonly style="background:var(--cream-surface);" />' +
-        '      </div>' +
-        '      <div class="form-group">' +
-        '        <label class="form-label" for="fet-weight">Berat Janin (gram)</label>' +
-        '        <input class="form-control" id="fet-weight" type="number" min="1" max="6000" step="1" placeholder="Contoh: ' + ref.typical + '" required />' +
-        '        <span class="form-hint">Estimasi normal minggu ' + currentWeeks + ': ~' + ref.min + '–' + ref.max + ' gram.</span>' +
-        '      </div>' +
+        '      <div class="form-group"><label class="form-label" for="fet-date">Tanggal</label><input class="form-control" id="fet-date" type="date" value="' + esc(store.todayIso()) + '" required /></div>' +
+        '      <div class="form-group"><label class="form-label" for="fet-week">Usia Kehamilan (Minggu)</label><input class="form-control" id="fet-week" type="number" min="4" max="42" value="' + currentWeeks + '" required /></div>' +
+        '      <div class="form-group"><label class="form-label" for="fet-hpl">HPL</label><input class="form-control" id="fet-hpl" type="text" value="' + esc(hpl) + '" readonly style="background:var(--bg-canvas);" /></div>' +
+        '      <div class="form-group"><label class="form-label" for="fet-weight">Berat Janin (gram)</label><input class="form-control" id="fet-weight" type="number" min="1" max="6000" step="1" placeholder="Contoh: ' + ref.typical + '" required /><span class="form-hint">Kisaran minggu ' + currentWeeks + ': ' + ref.min + '–' + ref.max + ' g.</span></div>' +
         '    </div>' +
-        '    <div class="form-group">' +
-        '      <label class="form-label" for="fet-note">Catatan Janin (gerak janin, hasil USG, posisi, dll.)</label>' +
-        '      <textarea class="form-control" id="fet-note" placeholder="Contoh: Gerakan janin aktif, posisi kepala di bawah, air ketuban cukup..."></textarea>' +
-        '    </div>' +
+        '    <div class="form-group"><label class="form-label" for="fet-note">Catatan Janin</label><textarea class="form-control" id="fet-note" placeholder="Gerakan janin, posisi, atau hasil USG"></textarea></div>' +
         '    <button type="submit" class="btn btn-primary">Simpan Catatan Janin</button>' +
         '  </form>' +
-        '</div>';
-    }
+        '</div>'
+      : '';
 
     var chartHtml = ui.renderLineChart({
-      labels: logs.map(function (l) { return 'Mgg ' + l.gestationalWeek; }),
+      labels: logs.map(function (l) { return 'M' + l.gestationalWeek; }),
       unit: ' g',
-      series: [{ name: 'Berat Janin (gram)', color: '#D96B8A', values: logs.map(function (l) { return l.weightGrams; }) }]
+      series: [{ name: 'Berat Janin (g)', color: '#B84A6A', values: logs.map(function (l) { return l.weightGrams; }) }]
     });
 
     var rowsHtml = logs.slice().reverse().map(function (l) {
@@ -83,14 +57,13 @@
         ? '<span class="badge badge-amber">Di bawah kisaran</span>'
         : l.weightGrams > wRef.max
         ? '<span class="badge badge-amber">Di atas kisaran</span>'
-        : '<span class="badge badge-sage">Sesuai kisaran</span>';
-
+        : '<span class="badge badge-sage">Sesuai</span>';
       return (
         '<tr>' +
-        '  <td><strong>' + esc(l.date) + '</strong></td>' +
-        '  <td><strong>Minggu ' + l.gestationalWeek + '</strong></td>' +
-        '  <td>' + esc(l.hpl || hpl) + '</td>' +
-        '  <td><strong>' + l.weightGrams + ' gram</strong><br>' + statusBadge + ' <span style="font-size:11px;color:var(--text-muted);">(' + wRef.min + '–' + wRef.max + ' g)</span></td>' +
+        '  <td style="white-space:nowrap;"><strong>' + esc(l.date) + '</strong></td>' +
+        '  <td>Mgg ' + l.gestationalWeek + '</td>' +
+        '  <td style="white-space:nowrap;">' + esc(l.hpl || hpl) + '</td>' +
+        '  <td><strong>' + l.weightGrams + ' g</strong> ' + statusBadge + '</td>' +
         '  <td>' + esc(l.note || '-') + '</td>' +
         (isPasien ? '<td><button type="button" class="btn btn-outline btn-sm" data-del-fetus="' + esc(l.id) + '">Hapus</button></td>' : '') +
         '</tr>'
@@ -101,26 +74,19 @@
       '<div class="stack-md">' +
       nurseStrip +
       '  <div class="grid-4">' +
-      '    <div class="kpi-card"><span class="kpi-label">Usia Kehamilan Saat Ini</span><span class="kpi-value">' + currentWeeks + ' Minggu</span><span class="kpi-note">' + esc(store.getTrimester(currentWeeks)) + '</span></div>' +
-      '    <div class="kpi-card"><span class="kpi-label">Perkiraan HPL</span><span class="kpi-value">' + esc(hpl) + '</span><span class="kpi-note">Dihitung dari HPHT</span></div>' +
-      '    <div class="kpi-card"><span class="kpi-label">Berat Janin Terakhir</span><span class="kpi-value">' + (lastLog ? (lastLog.weightGrams + ' g') : 'Belum Ada') + '</span><span class="kpi-note">' + (lastLog ? ('Minggu ' + lastLog.gestationalWeek + ' • ' + esc(lastLog.date)) : 'Menunggu pencatatan') + '</span></div>' +
-      '    <div class="kpi-card"><span class="kpi-label">Referensi Normal (Mgg ' + currentWeeks + ')</span><span class="kpi-value">' + ref.min + '–' + ref.max + ' g</span><span class="kpi-note">Rata-rata ~' + ref.typical + ' g</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Usia Hamil</span><span class="kpi-value accent">' + currentWeeks + ' mgg</span><span class="kpi-note">' + esc(store.getTrimester(currentWeeks)) + '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">HPL</span><span class="kpi-value" style="font-size:16px;">' + esc(hpl) + '</span><span class="kpi-note">Dari HPHT</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Berat Terakhir</span><span class="kpi-value">' + (lastLog ? lastLog.weightGrams + ' g' : '-') + '</span><span class="kpi-note">' + (lastLog ? 'Mgg ' + lastLog.gestationalWeek : 'Belum dicatat') + '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Kisaran Normal</span><span class="kpi-value" style="font-size:16px;">' + ref.min + '–' + ref.max + ' g</span><span class="kpi-note">Minggu ' + currentWeeks + '</span></div>' +
       '  </div>' +
-      '  <div class="alert alert-info"><span><strong>Info Perkembangan Minggu ke-' + currentWeeks + ':</strong> ' + esc(ref.note) + '</span></div>' +
       formHtml +
+      '  <div class="card"><div class="card-header"><h3 class="card-title">Grafik Berat Janin</h3></div>' + chartHtml + '</div>' +
       '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">Grafik Pertumbuhan Berat Janin (gram)</h3></div>' +
-      chartHtml +
-      '  </div>' +
-      '  <div class="card">' +
-      '    <div class="card-header">' +
-      '      <h3 class="card-title">Riwayat Perkembangan Janin — ' + esc(bumil.name) + '</h3>' +
-      (!isPasien ? '<span class="badge badge-cream">Mode Lihat (Read-Only)</span>' : '') +
-      '    </div>' +
+      '    <div class="card-header"><h3 class="card-title">Riwayat Perkembangan Janin</h3><span class="badge badge-cream">' + logs.length + ' catatan</span></div>' +
       '    <div class="table-wrap">' +
       '      <table class="data-table">' +
-      '        <thead><tr><th>Tanggal</th><th>Usia Hamil</th><th>HPL</th><th>Berat Janin</th><th>Catatan Janin</th>' + (isPasien ? '<th>Aksi</th>' : '') + '</tr></thead>' +
-      '        <tbody>' + (rowsHtml || '<tr><td colspan="' + (isPasien ? 6 : 5) + '" style="color:var(--text-muted);">Belum ada riwayat perkembangan janin tercatat.</td></tr>') + '</tbody>' +
+      '        <thead><tr><th>Tanggal</th><th>Usia</th><th>HPL</th><th>Berat</th><th>Catatan</th>' + (isPasien ? '<th>Aksi</th>' : '') + '</tr></thead>' +
+      '        <tbody>' + (rowsHtml || '<tr><td colspan="' + (isPasien ? 6 : 5) + '" style="color:var(--text-muted);">Belum ada catatan perkembangan janin.</td></tr>') + '</tbody>' +
       '      </table>' +
       '    </div>' +
       '  </div>' +
@@ -140,8 +106,7 @@
             weightGrams: document.getElementById('fet-weight').value,
             note: document.getElementById('fet-note').value
           });
-          if (!res.ok) ui.showToast(res.message);
-          else ui.showToast('Catatan perkembangan janin berhasil disimpan!');
+          ui.showToast(res.ok ? 'Catatan janin tersimpan.' : res.message);
         });
       }
       container.querySelectorAll('[data-del-fetus]').forEach(function (btn) {
