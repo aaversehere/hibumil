@@ -1,7 +1,8 @@
 /* ==========================================================================
-   HiBumil — Modul Psikologis Ibu
-   • Panel Pasien ('bumil'): Mengisi Jurnal Mood Harian & Skrining Psikologis
-   • Panel Suami & Perawat: Read-Only melihat perkembangan psikologis ibu
+   HiBumil — Modul Psikologi (2 Fitur Utama)
+   1. Cek-in Suasana Hati (Mood hari ini, Hal yang ingin dibagikan,
+      Apakah kamu ingin dukungan seseorang?)
+   2. Skrining Stres Kehamilan Setiap 2 Minggu Sekali (Hasil skor & riwayat)
    ========================================================================== */
 (function (global) {
   var MOODS = [
@@ -13,41 +14,34 @@
     { name: 'Sedih', emoji: '😢' }
   ];
 
-  var PSYCH_SCREENING_QUESTIONS = [
-    { id: 'pp1', text: 'Dalam 7 hari terakhir, seberapa sering Anda mampu menikmati aktivitas harian atau merasa gembira?', opts: [{ label: 'Sering / Sebagian besar waktu', pts: 0 }, { label: 'Kadang-kadang', pts: 1 }, { label: 'Jarang sekali', pts: 3 }] },
-    { id: 'pp2', text: 'Seberapa sering Anda merasa cemas, khawatir berlebihan, atau gelisah selama kehamilan ini?', opts: [{ label: 'Jarang / Tidak pernah', pts: 0 }, { label: 'Kadang-kadang', pts: 2 }, { label: 'Sering', pts: 3 }] },
-    { id: 'pp3', text: 'Seberapa sering Anda merasa kewalahan, mudah menangis, atau terbebani oleh kondisi saat ini?', opts: [{ label: 'Tidak pernah / Jarang', pts: 0 }, { label: 'Beberapa kali', pts: 2 }, { label: 'Hampir setiap hari', pts: 3 }] },
-    { id: 'pp4', text: 'Bagaimana kualitas tidur malam Anda akibat pikiran yang gelisah atau suasana hati menurun?', opts: [{ label: 'Cukup nyenyak', pts: 0 }, { label: 'Kadang sulit tidur', pts: 1 }, { label: 'Sering terjaga / sangat terganggu', pts: 3 }] },
-    { id: 'pp5', text: 'Apakah Anda merasa mendapatkan dukungan emosional yang cukup dari suami atau keluarga?', opts: [{ label: 'Sangat cukup', pts: 0 }, { label: 'Cukup', pts: 1 }, { label: 'Kurang terasa', pts: 3 }] },
-    { id: 'pp6', text: 'Seberapa bersemangat Anda menyambut hari esok dan persiapan persalinan?', opts: [{ label: 'Bersemangat / Optimis', pts: 0 }, { label: 'Biasa saja / Ragu', pts: 1 }, { label: 'Merasa takut / Tidak berdaya', pts: 3 }] }
-  ];
+  var SUPPORT_TARGETS = ['Suami', 'Keluarga', 'Tenaga Kesehatan', 'Suami & Tenaga Kesehatan'];
 
-  var activeInputTab = 'mood'; // 'mood' | 'screening'
+  var activeTab = 'checkin'; // 'checkin' | 'screening'
   var selectedMood = 'Tenang';
-  var stressVal = 2;
-  var sleepVal = 4;
-  var supportVal = 4;
+  var needsSupport = false;
+  var supportTarget = 'Suami';
 
-  function evaluateScreening(score, maxScore) {
-    var ratio = score / maxScore;
-    if (ratio >= 0.56) {
+  function evaluateStressScore(score, maxScore) {
+    // PSS-10 standard thresholds (0–13 rendah/ringan, 14–26 sedang, 27–40 berat/tinggi)
+    var ratio = maxScore ? (score / maxScore) : 0;
+    if (score >= 27 || ratio >= 0.675) {
       return {
-        category: 'Perlu Pendampingan & Konsultasi',
+        category: 'Stres Tinggi',
         badgeTone: 'coral',
-        advice: 'Skor psikologis menunjukkan beban emosional yang cukup tinggi. Disarankan berdiskusi terbuka dengan suami dan berkonsultasi dengan tenaga kesehatan saat pemeriksaan ANC.'
+        advice: 'Skor menunjukkan tingkat stres tinggi. Sangat disarankan berbagi perasaan dengan suami/keluarga dan berkonsultasi dengan tenaga kesehatan di UPTD Puskesmas KarangSetra.'
       };
     }
-    if (ratio >= 0.28) {
+    if (score >= 14 || ratio >= 0.35) {
       return {
-        category: 'Perlu Pemantauan & Relaksasi',
+        category: 'Stres Sedang',
         badgeTone: 'amber',
-        advice: 'Terdeteksi kelelahan emosional atau kecemasan ringan. Luangkan waktu istirahat, latihan napas relaksasi, dan komunikasikan perasaan kepada suami.'
+        advice: 'Ibu mengalami beban stres sedang. Luangkan waktu istirahat, latihan napas dalam, dan ceritakan hal yang membebani kepada orang terdekat.'
       };
     }
     return {
-      category: 'Kesejahteraan Psikologis Baik',
+      category: 'Stres Rendah / Ringan',
       badgeTone: 'sage',
-      advice: 'Kondisi emosional Ibu terpantau stabil dan positif. Pertahankan pola istirahat serta komunikasi hangat bersama pasangan.'
+      advice: 'Kondisi stres Ibu terpantau rendah dan cukup terkendali. Pertahankan pola istirahat, aktivitas ringan, serta komunikasi hangat bersama pasangan.'
     };
   }
 
@@ -60,67 +54,47 @@
 
     if (user.role === 'suami' && !user.linkedBumilId) {
       container.innerHTML =
-        '<div class="alert alert-warn"><span>Akun Suami belum terhubung dengan akun Istri. Silakan masukkan Kode Koneksi di menu <strong>Perkembangan Istri</strong>.</span></div>';
+        '<div class="alert alert-warn"><span>Akun Suami belum terhubung dengan akun Istri. Silakan tautkan Kode Koneksi di <strong>Beranda</strong> atau <strong>Profil</strong>.</span></div>';
       return;
     }
 
     var bumilId = store.getEffectiveBumilId();
     var bumil = bumilId ? store.getUserById(bumilId) : null;
     if (!bumil) {
-      container.innerHTML = '<div class="alert alert-info"><span>Belum ada pasien Ibu Hamil terdaftar untuk dimonitoring.</span></div>';
+      container.innerHTML = '<div class="alert alert-info"><span>Belum ada pasien Ibu Hamil terdaftar untuk dipantau.</span></div>';
       return;
     }
 
     var isPasien = user.role === 'bumil';
-    var nurseStrip = user.role === 'perawat' ? ui.renderPatientSelectorStrip() : '';
-
+    var nurseStrip = user.role === 'nakes' ? ui.renderPatientSelectorStrip() : '';
     var pLogs = store.getPsychLogs(bumilId);
     var screenings = store.getScreenings(bumilId);
-    var latest = pLogs.length ? pLogs[pLogs.length - 1] : null;
-    var needsSupport = latest && (latest.stressLevel >= 4 || latest.moodScore <= 2);
+    var scrSched = store.getScreeningScheduleStatus(bumilId);
+    var latestPsych = pLogs.length ? pLogs[pLogs.length - 1] : null;
+    var latestScr = screenings.length ? screenings[0] : null;
 
-    var patientHeaderCard = '';
-    if (isPasien) {
-      var weeks = store.calculateGestationalWeeks(bumil.hpht);
-      var hpl = store.calculateHpl(bumil.hpht);
-      patientHeaderCard =
-        '<div class="card-pink" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">' +
+    var supportFlagHtml = '';
+    if (latestPsych && latestPsych.needsSupport) {
+      supportFlagHtml =
+        '<div class="support-flag-banner">' +
         '  <div>' +
-        '    <div style="font-size:12px;font-weight:800;color:var(--rose-deep);text-transform:uppercase;">Panel Pasien HiBumil &bull; ' + esc(bumil.name) + '</div>' +
-        '    <div style="font-size:15px;font-weight:800;margin-top:2px;">Usia Kehamilan: ' + weeks + ' Minggu (' + esc(store.getTrimester(weeks)) + ') &bull; Perkiraan HPL: ' + esc(hpl) + '</div>' +
-        '    <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">Isian Psikologis, ANC, dan Edukasi Anda otomatis dapat dilihat Suami &amp; dimonitoring Perawat.</div>' +
-        '  </div>' +
-        '  <div style="background:var(--white);padding:8px 14px;border-radius:12px;border:1px solid var(--pink-soft);">' +
-        '    <div style="font-size:10.5px;font-weight:700;color:var(--text-muted);">KODE KONEKSI SUAMI</div>' +
-        '    <div style="font-size:16px;font-weight:900;color:var(--rose-deep);letter-spacing:0.05em;">' + esc(bumil.pairingCode) + '</div>' +
+        '    <strong>💛 ' + esc(bumil.name) + ' Membutuhkan Dukungan (' + esc(latestPsych.date) + ')</strong>' +
+        '    <div style="font-size:13px;">Mood: <strong>' + esc(latestPsych.mood) + '</strong> &bull; Ingin dukungan dari: <strong>' + esc(latestPsych.supportTarget || 'Orang terdekat') + '</strong>' +
+        (latestPsych.shareNote ? ' &bull; <em>&ldquo;' + esc(latestPsych.shareNote) + '&rdquo;</em>' : '') +
+        '    </div>' +
         '  </div>' +
         '</div>';
     }
 
-    var statusBanner = '';
-    if (!latest && !screenings.length) {
-      statusBanner =
-        '<div class="alert alert-info"><span><strong>Belum Ada Riwayat Psikologis:</strong> ' +
-        (isPasien ? 'Silakan isi kondisi suasana hati atau kuesioner psikologis Anda di bawah ini.' : 'Ibu hamil belum mengisi catatan psikologis.') +
-        '</span></div>';
-    } else if (needsSupport) {
-      statusBanner =
-        '<div class="alert alert-danger"><div><strong>Perhatian Kondisi Psikologis (' + esc(bumil.name) + '):</strong> Mood terakhir tercatat <strong>' + esc(latest.mood) + '</strong> dengan tingkat stres <strong>' + latest.stressLevel + '/5</strong>. Penting mendapatkan dukungan tenang dan konsultasi saat ANC.</div></div>';
-    } else if (latest) {
-      statusBanner =
-        '<div class="alert alert-success"><span><strong>Kondisi Psikologis Terpantau Stabil (' + esc(bumil.name) + '):</strong> Mood terakhir <strong>' + esc(latest.mood) + '</strong> (Stres ' + latest.stressLevel + '/5, Kualitas Tidur ' + latest.sleepQuality + '/5).</span></div>';
-    }
+    var tabBarHtml =
+      '<div class="tab-bar">' +
+      '  <button type="button" class="tab-btn ' + (activeTab === 'checkin' ? 'active' : '') + '" data-psy-tab="checkin">1. Cek-in Suasana Hati</button>' +
+      '  <button type="button" class="tab-btn ' + (activeTab === 'screening' ? 'active' : '') + '" data-psy-tab="screening">2. Skrining Stres Kehamilan (2 Mingguan)' + (scrSched.isDue && isPasien ? ' • Waktunya!' : '') + '</button>' +
+      '</div>';
 
-    // Patient Input Section (Strictly ONLY for 'bumil')
-    var pasienFormHtml = '';
+    var patientFormSection = '';
     if (isPasien) {
-      var tabSwitchHtml =
-        '<div class="tab-bar">' +
-        '  <button type="button" class="tab-btn ' + (activeInputTab === 'mood' ? 'active' : '') + '" data-psych-tab="mood">1. Isi Jurnal Mood Harian</button>' +
-        '  <button type="button" class="tab-btn ' + (activeInputTab === 'screening' ? 'active' : '') + '" data-psych-tab="screening">2. Isi Skrining Kesejahteraan Psikologis</button>' +
-        '</div>';
-
-      if (activeInputTab === 'mood') {
+      if (activeTab === 'checkin') {
         var moodBtns = MOODS.map(function (m) {
           return (
             '<button type="button" class="mood-btn ' + (selectedMood === m.name ? 'selected' : '') + '" data-mood="' + esc(m.name) + '">' +
@@ -130,139 +104,149 @@
           );
         }).join('');
 
-        function renderScale(groupName, currentVal, lowLabel, highLabel) {
-          var btns = [1, 2, 3, 4, 5]
-            .map(function (n) {
-              return '<button type="button" class="scale-btn ' + (currentVal === n ? 'selected' : '') + '" data-scale="' + groupName + '" data-val="' + n + '">' + n + '</button>';
-            })
-            .join('');
-          return (
-            '<div class="scale-row">' + btns + '</div>' +
-            '<div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-muted);margin-top:3px;"><span>1: ' + esc(lowLabel) + '</span><span>5: ' + esc(highLabel) + '</span></div>'
-          );
-        }
+        var targetOptions = SUPPORT_TARGETS.map(function (t) {
+          return '<button type="button" class="toggle-choice-btn ' + (supportTarget === t ? 'active-amber' : '') + '" data-sup-target="' + esc(t) + '">' + esc(t) + '</button>';
+        }).join('');
 
-        pasienFormHtml =
+        patientFormSection =
           '<div class="card">' +
           '  <div class="card-header">' +
           '    <div>' +
-          '      <h2 class="card-title">Pengisian Psikologis Ibu Hamil</h2>' +
-          '      <p class="card-subtitle">Catat perasaan, tingkat stres, kualitas tidur, dan skrining emosional Anda secara berkala.</p>' +
+          '      <h2 class="card-title">1. Cek-in Suasana Hati Hari Ini</h2>' +
+          '      <p class="card-subtitle">Suami &amp; Tenaga Kesehatan dapat membaca cek-in ini agar bisa memberi dukungan yang tepat.</p>' +
           '    </div>' +
           '  </div>' +
-          tabSwitchHtml +
-          '  <form id="form-psych-log">' +
+          tabBarHtml +
+          '  <form id="form-mood-checkin">' +
           '    <div class="form-group">' +
-          '      <label class="form-label">Bagaimana suasana hati Ibu hari ini?</label>' +
+          '      <label class="form-label">Mood hari ini</label>' +
           '      <div class="mood-options">' + moodBtns + '</div>' +
           '    </div>' +
-          '    <div class="grid-3">' +
-          '      <div class="form-group"><label class="form-label">Tingkat Stres / Cemas (1–5)</label>' + renderScale('stress', stressVal, 'Sangat Tenang', 'Sangat Cemas') + '</div>' +
-          '      <div class="form-group"><label class="form-label">Kualitas Tidur (1–5)</label>' + renderScale('sleep', sleepVal, 'Kurang Nyenyak', 'Sangat Nyenyak') + '</div>' +
-          '      <div class="form-group"><label class="form-label">Dukungan Suami (1–5)</label>' + renderScale('support', supportVal, 'Kurang Terasa', 'Sangat Mendukung') + '</div>' +
+          '    <div class="form-group">' +
+          '      <label class="form-label" for="psy-share">Hal yang ingin dibagikan</label>' +
+          '      <textarea class="form-control" id="psy-share" placeholder="Ceritakan perasaan, pikiran, atau hal yang sedang dialami Ibu hari ini..." required></textarea>' +
           '    </div>' +
           '    <div class="form-group">' +
-          '      <label class="form-label" for="psych-note">Catatan Perasaan / Keluhan Emosional Hari Ini</label>' +
-          '      <textarea class="form-control" id="psych-note" placeholder="Ceritakan apa yang Ibu rasakan hari ini..." required></textarea>' +
+          '      <label class="form-label">Apakah kamu ingin dukungan seseorang?</label>' +
+          '      <div class="toggle-choice-row">' +
+          '        <button type="button" class="toggle-choice-btn ' + (needsSupport ? 'active-amber' : '') + '" data-sup-toggle="yes">Ya, saya ingin dukungan</button>' +
+          '        <button type="button" class="toggle-choice-btn ' + (!needsSupport ? 'active' : '') + '" data-sup-toggle="no">Tidak, saya merasa cukup baik</button>' +
+          '      </div>' +
           '    </div>' +
-          '    <button type="submit" class="btn btn-primary">Simpan Catatan Psikologis</button>' +
+          (needsSupport
+            ? '<div class="form-group card-cream">' +
+              '  <label class="form-label">Dukungan dari siapa yang Ibu harapkan?</label>' +
+              '  <div class="toggle-choice-row">' + targetOptions + '</div>' +
+              '</div>'
+            : '') +
+          '    <button type="submit" class="btn btn-primary">Simpan Cek-in Suasana Hati</button>' +
           '  </form>' +
           '</div>';
       } else {
-        var qHtml = PSYCH_SCREENING_QUESTIONS
-          .map(function (q, idx) {
-            var radios = q.opts
-              .map(function (o, oIdx) {
-                return (
-                  '<label class="chip-check">' +
-                  '  <input type="radio" name="' + q.id + '" value="' + o.pts + '" ' + (oIdx === 0 ? 'checked' : '') + ' />' +
-                  '  <span>' + esc(o.label) + '</span>' +
-                  '</label>'
-                );
-              })
-              .join('');
+        var questions = global.HiBumilSeed.STRESS_SCREENING_QUESTIONS || [];
+        var options = global.HiBumilSeed.STRESS_SCREENING_OPTIONS || [];
+        var qHtml = questions.map(function (q, idx) {
+          var radios = options.map(function (o, oIdx) {
             return (
-              '<div class="card-cream" style="margin-bottom:10px;">' +
-              '  <div style="font-weight:700;font-size:14px;margin-bottom:8px;">' + (idx + 1) + '. ' + esc(q.text) + '</div>' +
-              '  <div class="chip-group">' + radios + '</div>' +
-              '</div>'
+              '<label class="chip-check">' +
+              '  <input type="radio" name="' + esc(q.id) + '" value="' + o.value + '" ' + (oIdx === 1 ? 'checked' : '') + ' />' +
+              '  <span>' + esc(o.label) + '</span>' +
+              '</label>'
             );
-          })
-          .join('');
+          }).join('');
+          return (
+            '<div class="card-cream" style="margin-bottom:10px;">' +
+            '  <div style="font-weight:700;font-size:13.8px;margin-bottom:8px;">' + (idx + 1) + '. ' + esc(q.text) + '</div>' +
+            '  <div class="chip-group">' + radios + '</div>' +
+            '</div>'
+          );
+        }).join('');
 
-        pasienFormHtml =
+        var schedNote = scrSched.hasEverScreened
+          ? (scrSched.isDue
+              ? '<div class="alert alert-warn" style="margin-bottom:12px;"><span>Sudah waktunya skrining stres 2 mingguan berikutnya! (Terakhir: ' + esc(scrSched.lastDate) + ')</span></div>'
+              : '<div class="alert alert-info" style="margin-bottom:12px;"><span>Skrining terakhir: <strong>' + esc(scrSched.lastDate) + '</strong> &bull; Jadwal skrining 2 minggu berikutnya: <strong>' + esc(scrSched.nextDueDate) + '</strong> (' + scrSched.daysRemaining + ' hari lagi). Ibu tetap dapat mengisi ulang jika diperlukan.</span></div>')
+          : '<div class="alert alert-info" style="margin-bottom:12px;"><span>Ibu belum pernah mengisi skrining stres kehamilan. Silakan isi kuesioner perdana di bawah ini (diulang setiap 2 minggu sekali).</span></div>';
+
+        patientFormSection =
           '<div class="card">' +
           '  <div class="card-header">' +
           '    <div>' +
-          '      <h2 class="card-title">Kuesioner Skrining Kesejahteraan Psikologis Ibu</h2>' +
-          '      <p class="card-subtitle">Jawab 6 pertanyaan refleksi emosional mingguan berikut sesuai kondisi yang dirasakan.</p>' +
+          '      <h2 class="card-title">2. Skrining Stres Kehamilan (Setiap 2 Minggu Sekali)</h2>' +
+          '      <p class="card-subtitle">Kuesioner sementara (adaptasi PSS-10, skor 0–40) — siap diganti jika file kuesioner khusus dikirimkan.</p>' +
           '    </div>' +
           '  </div>' +
-          tabSwitchHtml +
-          '  <form id="form-psych-screening">' +
+          tabBarHtml +
+          schedNote +
+          '  <form id="form-stress-screening">' +
           qHtml +
-          '    <button type="submit" class="btn btn-primary">Hitung &amp; Simpan Skrining Psikologis</button>' +
+          '    <button type="submit" class="btn btn-primary btn-lg">Hitung &amp; Simpan Hasil Skor Skrining</button>' +
           '  </form>' +
           '</div>';
       }
     }
 
-    var chartHtml = ui.renderLineChart({
-      labels: pLogs.map(function (p) { return p.date.slice(5); }),
-      yMin: 1,
-      yMax: 5,
-      series: [
-        { name: 'Skor Mood (1-5)', color: '#2D8A5B', values: pLogs.map(function (p) { return p.moodScore; }) },
-        { name: 'Tingkat Stres (1-5)', color: '#D96B8A', values: pLogs.map(function (p) { return p.stressLevel; }) }
-      ]
+    var trendChart = ui.renderLineChart({
+      labels: screenings.slice().reverse().map(function (s) { return s.date.slice(5); }),
+      yMin: 0,
+      yMax: 40,
+      series: [{ name: 'Skor Stres (0–40)', color: '#B84A6A', values: screenings.slice().reverse().map(function (s) { return s.score; }) }]
     });
 
-    var screeningHistoryHtml = screenings.length
-      ? screenings
-          .slice(0, 4)
-          .map(function (s) {
-            return (
-              '<div class="card-cream" style="margin-bottom:8px;">' +
-              '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">' +
-              '    <strong>' + esc(s.date) + ' &bull; Skor ' + s.score + '/' + s.maxScore + '</strong>' +
-              '    <span class="badge badge-' + esc(s.badgeTone) + '">' + esc(s.category) + '</span>' +
-              '  </div>' +
-              '  <div style="font-size:13px;color:var(--text-secondary);">' + esc(s.advice) + '</div>' +
-              '</div>'
-            );
-          })
-          .join('')
-      : '<p style="margin:0;color:var(--text-muted);font-size:13px;">Belum ada hasil kuesioner skrining psikologis.</p>';
+    var screeningRows = screenings.map(function (s) {
+      return (
+        '<div class="card-cream" style="margin-bottom:8px;">' +
+        '  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px;">' +
+        '    <strong>' + esc(s.date) + ' &bull; Skor ' + s.score + '/' + s.maxScore + '</strong>' +
+        '    <span class="badge badge-' + esc(s.badgeTone) + '">' + esc(s.category) + '</span>' +
+        '  </div>' +
+        '  <div style="font-size:13px;color:var(--text-secondary);">' + esc(s.advice) + '</div>' +
+        '</div>'
+      );
+    }).join('');
 
-    var historyRows = pLogs
-      .slice()
-      .reverse()
-      .map(function (p) {
-        return (
-          '<tr>' +
-          '  <td>' + esc(p.date) + '</td>' +
-          '  <td><span class="badge ' + (p.moodScore <= 2 ? 'badge-coral' : 'badge-sage') + '">' + esc(p.mood) + ' (' + p.moodScore + '/5)</span></td>' +
-          '  <td>Stres: <strong>' + p.stressLevel + '/5</strong><br>Tidur: ' + p.sleepQuality + '/5 &bull; Dukungan Suami: ' + p.partnerSupport + '/5</td>' +
-          '  <td>' + esc(p.note || '-') + '</td>' +
-          '</tr>'
-        );
-      })
-      .join('');
+    var checkinRows = pLogs.slice().reverse().map(function (p) {
+      return (
+        '<tr>' +
+        '  <td><strong>' + esc(p.date) + '</strong></td>' +
+        '  <td><span class="badge ' + (p.moodScore <= 2 ? 'badge-coral' : 'badge-sage') + '">' + esc(p.mood) + '</span></td>' +
+        '  <td>' + esc(p.shareNote || p.note || '-') + '</td>' +
+        '  <td>' + (p.needsSupport ? '<span class="badge badge-amber">Ya (' + esc(p.supportTarget || 'Pendamping') + ')</span>' : '<span class="badge badge-cream">Tidak</span>') + '</td>' +
+        '</tr>'
+      );
+    }).join('');
 
     container.innerHTML =
       '<div class="stack-md">' +
       nurseStrip +
-      patientHeaderCard +
-      statusBanner +
-      pasienFormHtml +
+      supportFlagHtml +
+      '  <div class="grid-4">' +
+      '    <div class="kpi-card"><span class="kpi-label">Mood Terakhir</span><span class="kpi-value">' + (latestPsych ? esc(latestPsych.mood) : 'Belum Ada') + '</span><span class="kpi-note">' + (latestPsych ? esc(latestPsych.date) : 'Menunggu cek-in') + '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Permintaan Dukungan</span><span class="kpi-value">' + (latestPsych && latestPsych.needsSupport ? 'Ya' : 'Tidak') + '</span><span class="kpi-note">' + (latestPsych && latestPsych.needsSupport ? esc(latestPsych.supportTarget) : 'Tidak ada permintaan aktif') + '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Skor Stres Terakhir</span><span class="kpi-value">' + (latestScr ? (latestScr.score + '/' + latestScr.maxScore) : 'Belum Ada') + '</span><span class="kpi-note">' + (latestScr ? esc(latestScr.category) : 'Belum pernah skrining') + '</span></div>' +
+      '    <div class="kpi-card"><span class="kpi-label">Jadwal Skrining 2 Mgg</span><span class="kpi-value">' + (scrSched.isDue ? 'Siap Diisi' : scrSched.daysRemaining + ' Hari') + '</span><span class="kpi-note">Target: ' + esc(scrSched.nextDueDate) + '</span></div>' +
+      '  </div>' +
+      (latestScr && latestScr.badgeTone === 'coral'
+        ? ui.renderHotlineCard({
+            urgent: true,
+            title: 'Skor Stres Tinggi Terdeteksi (' + latestScr.score + '/' + latestScr.maxScore + ')',
+            desc: 'Jika Ibu merasa sangat terbebani, cemas berat, atau butuh tempat bicara profesional, hubungi UPTD Puskesmas KarangSetra.'
+          })
+        : '') +
+      patientFormSection +
       '  <div class="grid-2">' +
-      '    <div class="card"><div class="card-header"><h3 class="card-title">Grafik Tren Mood &amp; Tingkat Stres</h3></div>' + chartHtml + '</div>' +
-      '    <div class="card"><div class="card-header"><h3 class="card-title">Riwayat Skrining Psikologis</h3></div>' + screeningHistoryHtml + '</div>' +
+      '    <div class="card"><div class="card-header"><h3 class="card-title">Grafik Tren Skor Stres (2 Mingguan)</h3></div>' + trendChart + '</div>' +
+      '    <div class="card"><div class="card-header"><h3 class="card-title">Riwayat Hasil Skor Skrining Stres</h3></div>' +
+      (screeningRows || '<p style="margin:0;color:var(--text-muted);font-size:13px;">Belum ada hasil skrining stres kehamilan.</p>') +
+      '    </div>' +
       '  </div>' +
       '  <div class="card">' +
-      '    <div class="card-header"><h3 class="card-title">Riwayat Jurnal Psikologis Ibu (' + esc(bumil.name) + ')</h3></div>' +
-      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Suasana Hati</th><th>Indikator Harian</th><th>Catatan Perasaan</th></tr></thead><tbody>' +
-      (historyRows || '<tr><td colspan="4" style="color:var(--text-muted);">Belum ada riwayat jurnal psikologis tercatat.</td></tr>') +
+      '    <div class="card-header">' +
+      '      <h3 class="card-title">Riwayat Cek-in Suasana Hati — ' + esc(bumil.name) + '</h3>' +
+      (!isPasien ? '<span class="badge badge-cream">Mode Lihat (Read-Only)</span>' : '') +
+      '    </div>' +
+      '    <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Mood</th><th>Hal yang Dibagikan</th><th>Ingin Dukungan?</th></tr></thead><tbody>' +
+      (checkinRows || '<tr><td colspan="4" style="color:var(--text-muted);">Belum ada riwayat cek-in suasana hati.</td></tr>') +
       '    </tbody></table></div>' +
       '  </div>' +
       '</div>';
@@ -270,76 +254,85 @@
     ui.bindPatientSelectorStrip(container);
 
     if (isPasien) {
-      container.querySelectorAll('[data-psych-tab]').forEach(function (btn) {
+      container.querySelectorAll('[data-psy-tab]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          activeInputTab = btn.getAttribute('data-psych-tab');
+          activeTab = btn.getAttribute('data-psy-tab');
           render(container);
         });
       });
+
+      function preserveShareNoteAndRender() {
+        var el = document.getElementById('psy-share');
+        var val = el ? el.value : '';
+        render(container);
+        var restored = document.getElementById('psy-share');
+        if (restored && val) restored.value = val;
+      }
 
       container.querySelectorAll('[data-mood]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          var noteEl = document.getElementById('psych-note');
-          var savedNote = noteEl ? noteEl.value : '';
           selectedMood = btn.getAttribute('data-mood');
-          render(container);
-          var restored = document.getElementById('psych-note');
-          if (restored && savedNote) restored.value = savedNote;
+          preserveShareNoteAndRender();
         });
       });
 
-      container.querySelectorAll('[data-scale]').forEach(function (btn) {
+      container.querySelectorAll('[data-sup-toggle]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          var noteEl = document.getElementById('psych-note');
-          var savedNote = noteEl ? noteEl.value : '';
-          var g = btn.getAttribute('data-scale');
-          var v = Number(btn.getAttribute('data-val'));
-          if (g === 'stress') stressVal = v;
-          if (g === 'sleep') sleepVal = v;
-          if (g === 'support') supportVal = v;
-          render(container);
-          var restored = document.getElementById('psych-note');
-          if (restored && savedNote) restored.value = savedNote;
+          needsSupport = btn.getAttribute('data-sup-toggle') === 'yes';
+          preserveShareNoteAndRender();
         });
       });
 
-      var pForm = document.getElementById('form-psych-log');
-      if (pForm) {
-        pForm.addEventListener('submit', function (e) {
+      container.querySelectorAll('[data-sup-target]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          supportTarget = btn.getAttribute('data-sup-target');
+          preserveShareNoteAndRender();
+        });
+      });
+
+      var checkinForm = document.getElementById('form-mood-checkin');
+      if (checkinForm) {
+        checkinForm.addEventListener('submit', function (e) {
           e.preventDefault();
-          store.addPsychLog(bumilId, {
+          var res = store.addPsychLog(bumilId, {
             mood: selectedMood,
-            stressLevel: stressVal,
-            sleepQuality: sleepVal,
-            partnerSupport: supportVal,
-            note: document.getElementById('psych-note').value
+            shareNote: document.getElementById('psy-share').value,
+            needsSupport: needsSupport,
+            supportTarget: supportTarget
           });
-          ui.showToast('Catatan psikologis berhasil disimpan!');
+          if (res.ok) {
+            ui.showToast(needsSupport ? 'Cek-in tersimpan & permintaan dukungan ditampilkan untuk ' + supportTarget + '.' : 'Cek-in suasana hati berhasil disimpan!');
+            needsSupport = false;
+          }
         });
       }
 
-      var scrForm = document.getElementById('form-psych-screening');
+      var scrForm = document.getElementById('form-stress-screening');
       if (scrForm) {
         scrForm.addEventListener('submit', function (e) {
           e.preventDefault();
+          var qs = global.HiBumilSeed.STRESS_SCREENING_QUESTIONS || [];
           var total = 0;
-          var maxScore = 0;
-          PSYCH_SCREENING_QUESTIONS.forEach(function (q) {
-            var sel = scrForm.querySelector('input[name="' + q.id + '"]:checked');
-            total += sel ? Number(sel.value) : 0;
-            maxScore += 3;
+          var maxScore = qs.length * 4;
+          var answers = {};
+          qs.forEach(function (q) {
+            var checked = scrForm.querySelector('input[name="' + q.id + '"]:checked');
+            var rawVal = checked ? Number(checked.value) : 0;
+            answers[q.id] = rawVal;
+            total += q.reverse ? (4 - rawVal) : rawVal;
           });
-          var evalRes = evaluateScreening(total, maxScore);
+          var evalRes = evaluateStressScore(total, maxScore);
           store.addScreeningResult(bumilId, {
-            type: 'psikologis',
-            typeLabel: 'Skrining Kesejahteraan Psikologis Ibu',
+            type: 'stres_2minggu',
+            typeLabel: 'Skrining Stres Kehamilan (2 Mingguan)',
             score: total,
             maxScore: maxScore,
             category: evalRes.category,
             badgeTone: evalRes.badgeTone,
-            advice: evalRes.advice
+            advice: evalRes.advice,
+            answers: answers
           });
-          ui.showToast('Hasil skrining psikologis berhasil disimpan (' + evalRes.category + ').');
+          ui.showToast('Skor skrining stres tersimpan: ' + total + '/' + maxScore + ' (' + evalRes.category + ').');
         });
       }
     }

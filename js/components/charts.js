@@ -1,5 +1,6 @@
 /* ==========================================================================
-   HiBumil — Reusable UI Helpers, Modals, Toasts, SVG Charts & Nurse Patient Strip
+   HiBumil — Reusable UI Helpers, Modals, Toasts, SVG Charts, Hotline Card
+             & Tenaga Kesehatan Patient Selector Strip
    ========================================================================== */
 (function (global) {
   function showToast(msg) {
@@ -11,7 +12,7 @@
     root.appendChild(el);
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, 3200);
+    }, 3400);
   }
 
   function openModal(title, bodyHtml, onReady) {
@@ -47,13 +48,42 @@
     backdrop.innerHTML = '';
   }
 
+  function renderHotlineCard(opts) {
+    var hl = global.HiBumilSeed.HOTLINE;
+    var esc = global.HiBumilStore.esc;
+    var urgent = Boolean(opts && opts.urgent);
+    var title = (opts && opts.title) || (urgent ? 'Tanda Bahaya Terdeteksi — Segera Hubungi Hotline!' : 'Hotline Darurat Kehamilan');
+    var desc = (opts && opts.desc) || (
+      'Jika Ibu mengalami tanda bahaya kehamilan atau keluhan yang mengkhawatirkan, segera hubungi ' +
+      hl.name + ' di nomor ' + hl.phoneDisplay + '.'
+    );
+    var waText = encodeURIComponent(
+      (opts && opts.waText) || ('Halo ' + hl.name + ', saya membutuhkan konsultasi darurat terkait keluhan kehamilan di aplikasi HiBumil.')
+    );
+
+    return (
+      '<div class="hotline-card ' + (urgent ? 'hotline-urgent' : '') + '">' +
+      '  <div class="hotline-content">' +
+      '    <div class="hotline-kicker">' + (urgent ? 'PERINGATAN DARURAT' : 'LAYANAN KESEHATAN') + '</div>' +
+      '    <div class="hotline-title">' + esc(title) + '</div>' +
+      '    <p class="hotline-desc">' + esc(desc) + '</p>' +
+      '    <div class="hotline-facility"><strong>' + esc(hl.name) + '</strong> &bull; <span class="hotline-number">' + esc(hl.phoneDisplay) + '</span></div>' +
+      '  </div>' +
+      '  <div class="hotline-actions">' +
+      '    <a class="btn btn-danger btn-sm" href="tel:' + esc(hl.phoneTel) + '">📞 Telepon ' + esc(hl.phoneDisplay) + '</a>' +
+      '    <a class="btn btn-excel btn-sm" href="https://wa.me/' + esc(hl.waNumber) + '?text=' + waText + '" target="_blank" rel="noopener">💬 WhatsApp Puskesmas</a>' +
+      '  </div>' +
+      '</div>'
+    );
+  }
+
   function renderLineChart(opts) {
     var labels = opts.labels || [];
     var series = opts.series || [];
     var unit = opts.unit || '';
     var w = 520;
     var h = opts.height || 195;
-    var padL = 42;
+    var padL = 44;
     var padR = 18;
     var padT = 22;
     var padB = 34;
@@ -71,8 +101,9 @@
       return '<div class="card-cream" style="text-align:center;color:var(--text-muted);font-size:13px;">Belum ada data yang diisi untuk menampilkan grafik perkembangan.</div>';
     }
 
-    var minVal = opts.yMin !== undefined ? opts.yMin : Math.floor(Math.min.apply(null, allVals) - 2);
-    var maxVal = opts.yMax !== undefined ? opts.yMax : Math.ceil(Math.max.apply(null, allVals) + 2);
+    var minVal = opts.yMin !== undefined ? opts.yMin : Math.floor(Math.min.apply(null, allVals) - Math.max(2, (Math.max.apply(null, allVals) - Math.min.apply(null, allVals)) * 0.15));
+    var maxVal = opts.yMax !== undefined ? opts.yMax : Math.ceil(Math.max.apply(null, allVals) + Math.max(2, (Math.max.apply(null, allVals) - Math.min.apply(null, allVals)) * 0.15));
+    if (minVal < 0 && opts.allowNegative !== true) minVal = 0;
     if (maxVal === minVal) maxVal = minVal + 4;
 
     function getX(idx) {
@@ -92,7 +123,7 @@
       gridSvg +=
         '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + y.toFixed(1) + '" stroke="#EDDCD0" stroke-dasharray="3,3" />' +
         '<text x="' + (padL - 7) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="#8C7275">' +
-        (Number.isInteger(val) ? val : val.toFixed(1)) +
+        (Number.isInteger(val) ? val : val.toFixed(0)) +
         '</text>';
     }
 
@@ -154,7 +185,7 @@
       '  </svg>' +
       '  <div>' +
       '    <div style="font-weight:800;font-size:14.5px;">' + global.HiBumilStore.esc(label) + '</div>' +
-      '    <div style="font-size:12.5px;color:var(--text-secondary);">' + global.HiBumilStore.esc(subtitle || 'Tersinkronisasi otomatis di HiBumil') + '</div>' +
+      '    <div style="font-size:12.5px;color:var(--text-secondary);">' + global.HiBumilStore.esc(subtitle || 'Tersinkronisasi di HiBumil') + '</div>' +
       '  </div>' +
       '</div>'
     );
@@ -163,7 +194,7 @@
   function renderPatientSelectorStrip() {
     var store = global.HiBumilStore;
     var user = store.getCurrentUser();
-    if (!user || user.role !== 'perawat') return '';
+    if (!user || user.role !== 'nakes') return '';
 
     var bumils = store.getUsersByRole('bumil');
     if (!bumils.length) return '';
@@ -178,7 +209,7 @@
         return (
           '<button type="button" class="patient-pill ' + (b.id === activeId ? 'active' : '') + '" data-select-patient="' + store.esc(b.id) + '">' +
           '  <span style="width:9px;height:9px;border-radius:50%;background:' + dotColor + ';display:inline-block;"></span>' +
-          '  <span>' + store.esc(b.name) + ' (' + store.esc(b.id) + ') &bull; ' + weeks + ' mgg</span>' +
+          '  <span>' + store.esc(b.initial ? (b.initial + ' • ') : '') + store.esc(b.name) + ' (' + weeks + ' mgg)</span>' +
           '</button>'
         );
       })
@@ -186,16 +217,17 @@
 
     return (
       '<div class="patient-bar">' +
-      '  <div style="display:flex;justify-content:space-between;align-items:center;width:100%;flex-wrap:wrap;gap:10px;margin-bottom:6px;">' +
+      '  <div style="display:flex;justify-content:space-between;align-items:center;width:100%;flex-wrap:wrap;gap:10px;margin-bottom:8px;">' +
       '    <div>' +
-      '      <div style="font-size:12px;font-weight:800;color:var(--rose-deep);text-transform:uppercase;letter-spacing:0.04em;">Panel Monitoring Perawat &mdash; Pilih Pasien Ibu Hamil</div>' +
-      '      <div style="font-size:12.5px;color:var(--text-secondary);">Mode Monitoring (Read-Only) &bull; Klik nama ibu untuk memantau detail perkembangannya.</div>' +
+      '      <div style="font-size:12px;font-weight:800;color:var(--rose-deep);text-transform:uppercase;letter-spacing:0.04em;">Panel Tenaga Kesehatan &mdash; Pilih Pasien Ibu Hamil</div>' +
+      '      <div style="font-size:12.5px;color:var(--text-secondary);">Mode Monitoring (Read-Only) &bull; Klik nama ibu untuk melihat perkembangan lengkapnya.</div>' +
       '    </div>' +
       '    <div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      '      <button type="button" class="btn btn-soft btn-sm" data-goto-staff="1">&larr; Panel Petugas</button>' +
       (activeId
-        ? '<button type="button" class="btn btn-outline btn-sm" data-export-excel-single="' + store.esc(activeId) + '">Export Pasien Ini (.xls)</button>'
+        ? '<button type="button" class="btn btn-outline btn-sm" data-export-excel-single="' + store.esc(activeId) + '">Export Pasien (.xls)</button>'
         : '') +
-      '      <button type="button" class="btn btn-excel btn-sm" data-export-excel-all="1">Convert Semua Pasien ke Excel (.xls)</button>' +
+      '      <button type="button" class="btn btn-excel btn-sm" data-export-excel-all="1">Export Semua (.xls)</button>' +
       '    </div>' +
       '  </div>' +
       '  <div class="patient-pills">' + pills + '</div>' +
@@ -211,14 +243,17 @@
       });
     });
 
+    container.querySelectorAll('[data-goto-staff]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        global.HiBumilApp.navigate('staff');
+      });
+    });
+
     container.querySelectorAll('[data-export-excel-all]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var res = store.exportPatientsToExcel(null);
-        if (!res.ok) {
-          showToast(res.message);
-        } else {
-          showToast('Data ' + res.count + ' pasien berhasil diconvert ke Excel (' + res.filename + ').');
-        }
+        if (!res.ok) showToast(res.message);
+        else showToast('Data ' + res.count + ' pasien berhasil diconvert ke Excel (' + res.filename + ').');
       });
     });
 
@@ -226,11 +261,8 @@
       btn.addEventListener('click', function () {
         var targetId = btn.getAttribute('data-export-excel-single');
         var res = store.exportPatientsToExcel(targetId);
-        if (!res.ok) {
-          showToast(res.message);
-        } else {
-          showToast('Data pasien berhasil diconvert ke Excel (' + res.filename + ').');
-        }
+        if (!res.ok) showToast(res.message);
+        else showToast('Data pasien berhasil diconvert ke Excel (' + res.filename + ').');
       });
     });
   }
@@ -239,6 +271,7 @@
     showToast: showToast,
     openModal: openModal,
     closeModal: closeModal,
+    renderHotlineCard: renderHotlineCard,
     renderLineChart: renderLineChart,
     renderRingProgress: renderRingProgress,
     renderPatientSelectorStrip: renderPatientSelectorStrip,
